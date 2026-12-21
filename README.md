@@ -1,3 +1,4 @@
+v6 update: more OP Owner powers, in the battle side panel (OWNER POWERS) and in the Owner Panel (BATTLE POWERS): **INFINITE TURN** toggle (move again after every move), **REVIVE ARMY** (all your captured pieces return), **NUKE BOARD** (destroy every enemy piece except the King), **FREEZE ENEMY** toggle (enemy turns skipped; toggling it on during the enemy turn skips that turn immediately), **STEAL PIECE** (arm it, click an enemy piece — not the King — to flip it to your side), **PROMOTE ALL** (all your pawns become Queens), **TIME STOP** toggle (your clock stops, enemy clock keeps ticking), **WIN NOW** (instant Owner victory). GOD MOVE unchanged. Owner powers sync online with the game state; the bot never uses any of them.
 v5 update: Owner fixed and impossible to miss — username `rizz` is always detected as Owner (even older saved profiles, guest mode, old chat/leaderboard rows), with a gold OWNER tag and OWNER title in the header, battle cards, profile popup, profile page, global chat, player list, leaderboard, waiting room, and staff list. OWNER PANEL button in the header plus a floating draggable OWNER PANEL button that stays visible in the app (drag to move it, tap to open; the panel itself is draggable/minimizable). New Owner-only power **GOD MOVE**: toggle it in battle and any piece can move to any square, anywhere, no limit, unblockable. Bot never uses it.
 v4 update: login fixed (namespaced @animechess.game emails, CREATE auto-logs-in if the account already exists, LOG IN creates the account if none exists, friendly errors instead of raw Firebase text); classic anime UI (bold borders, hard shadows, flat vibrant color, no glass/blur); fast piece movement (pre-rendered piece sprites + cached board, animation frames are drawImage only, side panels update once per move not per frame); portrait spacing polish.
 # ANIME CHESS
@@ -11,7 +12,7 @@ Classic chess piece shapes as glossy 3D-looking canvas models (gold/white vs dar
 - **CROWN RATING** starts 1200. Tiers: Pawn / Knight / Bishop / Rook / Queen / Grandmaster / CHESS GOD.
 - Anime powers bought with Chess Coins (win +150, draw +70, loss +35): King Sun God Shield (free), Queen Fox Barrage, Rook Castle Wall, Bishop Sword Slash, Knight Flame Jump, Pawn Ninja Dash — cooldowns shown. OP quest-line powers: **Survival** (5 wins + 2 King captures; saves your King from capture once per match, attacker destroyed) and **Foresight** (30 captures or 1500 Chess Coins; best-move hint arrows).
 - Accounts login/create/guest, profile banner + pfp gallery upload, custom title, global chat, player list + leaderboard, click any player/opponent for full profile.
-- Owner panel (username `rizz` is always Owner, gold OWNER tag + OWNER title everywhere) — header button plus floating draggable OWNER PANEL button, panel draggable/minimizable: grant coins, unlock powers, ban/unban, make/remove admins, player list. Admin panel limited; admins cannot moderate Owner/admins. Owner-only **GOD MOVE** battle toggle: any piece anywhere, no limit, unblockable.
+- Owner panel (username `rizz` is always Owner, gold OWNER tag + OWNER title everywhere) — header button plus floating draggable OWNER PANEL button, panel draggable/minimizable: grant coins, unlock powers, ban/unban, make/remove admins, player list. Admin panel limited; admins cannot moderate Owner/admins. Owner-only battle powers: **GOD MOVE** (any piece anywhere, no limit, unblockable), INFINITE TURN, REVIVE ARMY, NUKE BOARD, FREEZE ENEMY, STEAL PIECE, PROMOTE ALL, TIME STOP, WIN NOW — battle side panel + Owner Panel.
 - Clean sectioned landscape menu (Home/Play/Powers/Social/Profile), loading + login screens, rotate landscape.
 
 ## Firestore rules to publish (project anime-pixel-dungeon-b5a49)
@@ -34,7 +35,7 @@ match /animeChessChat/{id} {
 Tighten player updates to self-or-staff after Owner claim.
 
 ## Deploy
-Upload index.html, game.js, logic.js, style.css, README.md to GitHub Pages. Publish rules above. Fresh ?v=5 link. Log in (or guest) as **rizz** for Owner + GOD MOVE.
+Upload index.html, game.js, logic.js, style.css, README.md to GitHub Pages. Publish rules above. Fresh ?v=6 link. Log in (or guest) as **rizz** for Owner + OP powers.
 
 ## Test
 `node test/game.test.mjs`

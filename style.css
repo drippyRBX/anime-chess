@@ -1,4 +1,4 @@
-/* ANIME CHESS v5 — classic anime game style: bold borders, hard shadows, flat vibrant color. No glass/blur. */
+/* ANIME CHESS v6 — classic anime game style: bold borders, hard shadows, flat vibrant color. No glass/blur. */
 *{box-sizing:border-box}
 body{margin:0;font-family:Verdana,Geneva,system-ui,Arial,sans-serif;color:#fff;min-height:100vh;
  background:#170b33;
@@ -162,3 +162,13 @@ nav button:active{transform:none;background:#ffc928;color:#2a1800}
  .ownerHeaderBtn{font-size:12px;padding:9px 8px}
  .ownerFloatBtn{bottom:calc(76px + env(safe-area-inset-bottom));padding:12px 15px}
 }
+
+/* v6 OP OWNER POWERS */
+.ownerPowers{display:flex;flex-direction:column;gap:8px;background:#2a1500;border:3px solid #ffc928;border-radius:12px;padding:10px;box-shadow:5px 5px 0 #0a0418}
+.ownerPowers b{color:#ffd94d;font-family:"Arial Black",Arial,sans-serif;letter-spacing:1px;text-align:center}
+.ownerPowerBtn{width:100%;background:#2c1e5e;color:#ffd94d;border-color:#ffc928;font-size:14px;padding:12px 8px}
+.ownerPowerBtn.on{background:#ffc928;color:#2a1800;box-shadow:0 5px 0 #7c1d9e,0 0 16px rgba(255,201,40,.75)}
+.ownerPowerBtn.danger{background:#8f1408;color:#fff}
+.ownerPowerBtn.danger.on{background:#e63b2e}
+.ownerPowerGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#staffBody h3{margin:8px 0 0;color:#ffc928}
