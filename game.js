@@ -22,7 +22,7 @@ let profile;try{profile=sanitizeProfile(JSON.parse(localStorage.getItem('animeCh
 L.ensureOwnerProfile(profile);
 let gameToken=0,botTimer=null,authToken=0,roomStartedKey='';
 let customMode='team2',roomMode='classic',mySeat=0,isHost=false,armedAbility=null,abilityFrom=-1;
-let foresight=null,godMoveOn=false,infiniteTurnOn=false,freezeEnemyOn=false,timeStopOn=false,stealArmed=false,state=L.start(),mode='bot',difficulty=2,myColor='w',selected=-1,legalCache=[],anim=null,lastMove=null,gameOver=false,roomId=null,roomUnsub=null,queueUnsub=null,oppProfile={name:'Bot',rating:1200,title:'Bot'},timers={w:600,b:600,r:600},timerInt=null,chatUnsub=null,playersCache=[];
+let foresight=null,godMoveOn=false,infiniteTurnOn=false,freezeEnemyOn=false,timeStopOn=false,jumpscareOn=false,stealArmed=false,armedAdmin=null,adminFrom=-1,lastJumpscareId=null,state=L.start(),mode='bot',difficulty=2,myColor='w',selected=-1,legalCache=[],anim=null,lastMove=null,gameOver=false,roomId=null,roomUnsub=null,queueUnsub=null,oppProfile={name:'Bot',rating:1200,title:'Bot'},timers={w:600,b:600,r:600},timerInt=null,chatUnsub=null,playersCache=[];
 let saveTimer=null;
 function save(){profile=sanitizeProfile(profile);L.ensureOwnerProfile(profile);
  try{localStorage.setItem('animeChessProfile',JSON.stringify(profile));}catch(e){toast('Profile picture/banner too big to save on this phone');}
@@ -42,14 +42,69 @@ function roleTagHTML(p){const t=L.roleTag(p);return t?`<span class="roleTag ${t=
 function displayTitle(p){return isOwner(p)?'OWNER':(p.title||'Challenger');}
 function nameHTML(p){return `<span class="${isOwner(p)?'ownerName':''}">${esc(p.name)}</span>${roleTagHTML(p)}`;}
 function renderGodMove(){const b=$('godMoveBtn');if(!b)return;b.classList.toggle('hidden',!isOwner());b.classList.toggle('on',!!(isOwner()&&godMoveOn));b.setAttribute('aria-pressed',String(!!(isOwner()&&godMoveOn)));b.textContent='GOD MOVE: '+(godMoveOn?'ON — ANY PIECE ANYWHERE':'OFF');}
-const OWNER_ORDER=['infiniteTurn','reviveArmy','nukeBoard','freezeEnemy','stealPiece','promoteAll','timeStop','winNow'];
-function ownerToggleOn(k){return k==='infiniteTurn'?infiniteTurnOn:k==='freezeEnemy'?freezeEnemyOn:k==='timeStop'?timeStopOn:k==='stealPiece'?stealArmed:false;}
+const OWNER_ORDER=['infiniteTurn','reviveArmy','nukeBoard','freezeEnemy','stealPiece','promoteAll','timeStop','jumpscareMode','winNow'];
+const ADMIN_ORDER=['adminExtraMove','adminRevive','adminShieldKing','adminTeleport','adminFreeze'];
+function isAdmin(p){return L.isAdminProfile(p||profile);}
+function ownerToggleOn(k){return k==='infiniteTurn'?infiniteTurnOn:k==='freezeEnemy'?freezeEnemyOn:k==='timeStop'?timeStopOn:k==='jumpscareMode'?jumpscareOn:k==='stealPiece'?stealArmed:false;}
 function ownerPowerLabel(k){const p=L.OWNER_POWERS[k];return p.name+(p.toggle?': '+(ownerToggleOn(k)?'ON':'OFF'):'');}
 function renderOwnerPowers(){const box=$('ownerPowers');if(box){box.classList.toggle('hidden',!isOwner());
   box.innerHTML=isOwner()?'<b>OWNER POWERS</b>'+OWNER_ORDER.map(k=>`<button data-owner-power="${k}" class="ownerPowerBtn ${ownerToggleOn(k)?'on':''} ${k==='winNow'||k==='nukeBoard'?'danger':''}" aria-pressed="${ownerToggleOn(k)}">${ownerPowerLabel(k)}</button>`).join(''):'';}
  document.querySelectorAll('[data-owner-power]').forEach(b=>{const k=b.dataset.ownerPower;
   b.textContent=ownerPowerLabel(k);b.classList.toggle('on',ownerToggleOn(k));b.setAttribute('aria-pressed',String(ownerToggleOn(k)));
   b.onclick=()=>ownerAction(k);});}
+function adminVsOwner(){return L.adminBlockReason(state,myColor);}
+function renderAdminPowers(){const box=$('adminPowers');if(box){const show=isAdmin();box.classList.toggle('hidden',!show);
+  if(show){const blocked=adminVsOwner();box.innerHTML='<b>ADMIN POWERS</b>'+(blocked?'<p class="adminBlocked">'+esc(blocked)+'</p>':'')+ADMIN_ORDER.map(k=>{const cd=(state.adminCd&&state.adminCd[myColor]&&state.adminCd[myColor][k])||0;return `<button data-admin-power="${k}" class="adminPowerBtn ${armedAdmin===k?'on':''}" ${blocked||cd>0?'disabled':''}>${L.ADMIN_POWERS[k].name}${cd>0?' ('+cd+')':''}</button>`;}).join('')+'<p>Strong, cooldown-capped. Disabled vs Owner — Owner is immune.</p>';}
+  else box.innerHTML='';}
+ document.querySelectorAll('[data-admin-power]').forEach(b=>{b.onclick=()=>adminAction(b.dataset.adminPower);});}
+function adminAction(k){if(!isAdmin())return toast('Admin only');if(gameOver)return toast('Game over');if($('game').classList.contains('hidden'))return toast('Start a game first');
+ const blocked=adminVsOwner();if(blocked)return toast(blocked);
+ if(state.seats&&state.seats.length?!isMyTurnSeat():state.turn!==myColor)return toast('Use admin powers on your turn');
+ if(((state.adminCd||{})[myColor]||{})[k]>0)return toast(L.ADMIN_POWERS[k].name+' cooling down');
+ if(L.ADMIN_POWERS[k].target==='none'){useAdminPower(k,-1,-1);return;}
+ armedAdmin=armedAdmin===k?null:k;adminFrom=-1;armedAbility=null;
+ toast(armedAdmin?L.ADMIN_POWERS[k].name+': '+L.ADMIN_POWERS[k].desc+' Click the board.':'Admin power cancelled');renderAdminPowers();drawBoard();}
+function useAdminPower(k,from,to){const ns=L.adminPower(state,k,myColor,from,to);
+ if(ns===state){toast('Cannot use '+L.ADMIN_POWERS[k].name+' there');return false;}
+ state=ns;armedAdmin=null;adminFrom=-1;selected=-1;legalCache=[];
+ toast(L.ADMIN_POWERS[k].name+'!');syncOnline();renderAdminPowers();drawBoard();return true;}
+function handleAdminClick(i){const k=armedAdmin,def=L.ADMIN_POWERS[k],p=state.board[i];
+ if(def.target==='enemy'||def.target==='empty'){useAdminPower(k,-1,i);return;}
+ if(adminFrom<0){if(p&&p.c===myColor&&p.t!=='k'){adminFrom=i;toast('Now click the target square');}else toast('Click one of your pieces (not King) first');return;}
+ useAdminPower(k,adminFrom,i);adminFrom=-1;}
+// JUMPSCARE MODE (Owner only): enemy screen flash + capped-volume sound when they move.
+let jumpscareAudio=null;
+function jumpscareSound(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  jumpscareAudio=jumpscareAudio||new AC();if(jumpscareAudio.state==='suspended')jumpscareAudio.resume();
+  const ctx=jumpscareAudio,t=ctx.currentTime,gain=ctx.createGain();
+  gain.gain.setValueAtTime(0.0001,t);gain.gain.exponentialRampToValueAtTime(0.12,t+0.03); // volume capped at 0.12
+  gain.gain.exponentialRampToValueAtTime(0.0001,t+0.55);gain.connect(ctx.destination);
+  [180,1240,880,1560].forEach((f,i)=>{const o=ctx.createOscillator();o.type=i?'sawtooth':'square';
+   o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(60,f*0.35),t+0.5);
+   o.connect(gain);o.start(t);o.stop(t+0.56);});}catch(e){}}
+function drawJumpscareFace(){const c=$('jumpscareCanvas');if(!c)return;const ctx=c.getContext('2d');
+ const variant=Math.floor(Math.random()*4),W=c.width,H=c.height;
+ ctx.fillStyle=['#000','#1a0000','#0a001a','#001a0a'][variant];ctx.fillRect(0,0,W,H);
+ const cx=W/2+(Math.random()*80-40),cy=H/2,rx=210+Math.random()*70,ry=270+Math.random()*60;
+ ctx.fillStyle=['#e8e3d5','#cfd8c3','#e5d0d0','#d8d8e8'][variant];
+ ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,7);ctx.fill();
+ ctx.fillStyle='#000';
+ for(const sgn of[-1,1]){ctx.beginPath();ctx.ellipse(cx+sgn*rx*0.38,cy-ry*0.28,rx*0.17,ry*0.22,sgn*0.2,0,7);ctx.fill();
+  ctx.fillStyle='#f00';ctx.beginPath();ctx.arc(cx+sgn*rx*0.38,cy-ry*0.28,7+Math.random()*6,0,7);ctx.fill();ctx.fillStyle='#000';
+  ctx.fillRect(cx+sgn*rx*0.38-6,cy-ry*0.06,12,ry*0.34);}
+ ctx.beginPath();ctx.ellipse(cx,cy+ry*0.48,rx*0.34,ry*0.3,0,0,7);ctx.fill();
+ ctx.fillStyle='#fff';for(let i=0;i<9;i++){const x=cx-rx*0.3+i*rx*0.075;
+  ctx.beginPath();ctx.moveTo(x,cy+ry*0.24);ctx.lineTo(x+rx*0.035,cy+ry*0.24+26+Math.random()*30);ctx.lineTo(x+rx*0.07,cy+ry*0.24);ctx.fill();}
+ ctx.strokeStyle='rgba(255,0,0,.8)';ctx.lineWidth=5;
+ for(let i=0;i<14;i++){ctx.beginPath();const x=Math.random()*W;ctx.moveTo(x,0);ctx.lineTo(x+Math.random()*60-30,H);ctx.stroke();}}
+function triggerJumpscare(){const box=$('jumpscare');if(!box)return;drawJumpscareFace();
+ box.classList.remove('hidden');box.classList.add('flash');jumpscareSound();
+ if(navigator.vibrate)navigator.vibrate(120);
+ setTimeout(()=>{box.classList.add('hidden');box.classList.remove('flash');},520);}
+function maybeJumpscare(moverColor){const ev=state.jumpscareEvent;if(!ev||ev.id===lastJumpscareId)return;
+ lastJumpscareId=ev.id;
+ // Only the enemy who just moved sees it — never the Owner. Local: same screen, still fires.
+ if(mode==='local'||moverColor===myColor)triggerJumpscare();}
 let lastSyncError=0;function syncOnline(){if(mode==='online'&&roomId&&db)db.collection('animeChessRooms').doc(roomId).update({state:JSON.stringify(state),lastBy:onlineUid(),updated:Date.now()}).catch(()=>{if(Date.now()-lastSyncError>8000){lastSyncError=Date.now();toast('Connection hiccup — move may not have synced');}});}
 function onlineUid(){return auth&&auth.currentUser?auth.currentUser.uid:uid;}
 function ownerAction(k){if(!isOwner())return toast('Owner only');if(gameOver)return toast('Game over');if($('game').classList.contains('hidden'))return toast('Start a game first');
@@ -58,12 +113,14 @@ function ownerAction(k){if(!isOwner())return toast('Owner only');if(gameOver)ret
  if(k==='infiniteTurn')infiniteTurnOn=!infiniteTurnOn;
  if(k==='freezeEnemy')freezeEnemyOn=!freezeEnemyOn;
  if(k==='timeStop')timeStopOn=!timeStopOn;
- const value=k==='infiniteTurn'?infiniteTurnOn:k==='freezeEnemy'?freezeEnemyOn:k==='timeStop'?timeStopOn:undefined;
+ if(k==='jumpscareMode')jumpscareOn=!jumpscareOn;
+ const value=k==='infiniteTurn'?infiniteTurnOn:k==='freezeEnemy'?freezeEnemyOn:k==='timeStop'?timeStopOn:k==='jumpscareMode'?jumpscareOn:undefined;
  state=L.ownerPower(state,k,color,-1,value);
  const last=state.history[state.history.length-1]||{};
  const msgs={infiniteTurn:'INFINITE TURN '+(infiniteTurnOn?'ON — move again and again':'OFF'),
   freezeEnemy:'FREEZE ENEMY '+(freezeEnemyOn?'ON — enemy turns skipped':'OFF'),
   timeStop:'TIME STOP '+(timeStopOn?'ON — your clock is stopped':'OFF'),
+  jumpscareMode:'JUMPSCARE MODE '+(jumpscareOn?'ON — WARNING: enemy gets a flashing face + loud sound (volume capped) when they move':'OFF'),
   reviveArmy:'REVIVE ARMY — '+(last.count||0)+' pieces back!',
   nukeBoard:'NUKE BOARD — '+(last.count||0)+' enemy pieces destroyed!',
   promoteAll:'PROMOTE ALL — '+(last.count||0)+' pawns are Queens!',
@@ -74,11 +131,11 @@ function ownerAction(k){if(!isOwner())return toast('Owner only');if(gameOver)ret
 function renderProfile(){L.ensureOwnerProfile(profile);$('coins').textContent=profile.coins+' Chess Coins';
  $('profileCard').innerHTML=`${avatarHTML(profile)}<div><b>${nameHTML(profile)}</b><br><small>${esc(displayTitle(profile))} · Crown ${profile.rating} ${tier(profile.rating)}</small></div>`;
  $('profileCard').onclick=()=>showProfile(profile);
- $('ownerBtn').classList.toggle('hidden',!isOwner());$('adminBtn').classList.toggle('hidden',profile.role!=='admin'||isOwner());$('ownerFloatBtn').classList.toggle('hidden',!isOwner()||$('app').classList.contains('hidden'));renderGodMove();renderOwnerPowers();
+ $('ownerBtn').classList.toggle('hidden',!isOwner());$('adminBtn').classList.toggle('hidden',profile.role!=='admin'||isOwner());$('ownerFloatBtn').classList.toggle('hidden',!isOwner()||$('app').classList.contains('hidden'));renderGodMove();renderOwnerPowers();renderAdminPowers();
  $('myCard').innerHTML=playerCard(profile);$('oppCard').innerHTML=playerCard(oppProfile);
  $('myCard').onclick=()=>showProfile(profile);$('oppCard').onclick=()=>showProfile(oppProfile);}
 function playerCard(p){return `<div class="banner" style="${bannerStyle(p)}"></div><div style="display:flex;gap:9px;align-items:center">${avatarHTML(p)}<div><b>${nameHTML(p)}</b><br><small>${esc(displayTitle(p))}</small><br><small>Crown ${Math.floor(+p.rating)||1200} · ${tier(p.rating||1200)}</small></div></div>`;}
-function showProfile(p){$('profilePopupCard').innerHTML=`<div class="banner" style="${bannerStyle(p)}"></div>${avatarHTML(p,92)}<h2>${nameHTML(p)}</h2><p>${esc(displayTitle(p))}</p>${isOwner(p)?'<p><b>GOD MOVE + OP OWNER POWERS</b> — infinite turn, revive army, nuke board, freeze enemy, steal piece, promote all, time stop, win now</p>':''}<p><b>Crown Rating ${Math.floor(+p.rating)||1200}</b> · ${tier(p.rating||1200)}</p><p>Wins ${Math.floor(+p.wins)||0} · Losses ${Math.floor(+p.losses)||0} · Draws ${Math.floor(+p.draws)||0}</p><button onclick="document.getElementById('profilePopup').classList.add('hidden')">CLOSE</button>`;
+function showProfile(p){$('profilePopupCard').innerHTML=`<div class="banner" style="${bannerStyle(p)}"></div>${avatarHTML(p,92)}<h2>${nameHTML(p)}</h2><p>${esc(displayTitle(p))}</p>${isOwner(p)?'<p><b>GOD MOVE + OP OWNER POWERS</b> — infinite turn, revive army, nuke board, freeze enemy, steal piece, promote all, time stop, jumpscare mode, win now</p>':isAdmin(p)?'<p><b>ADMIN POWERS</b> — extra move, revive, king shield, teleport, freeze (cooldowns; disabled vs Owner)</p>':''}<p><b>Crown Rating ${Math.floor(+p.rating)||1200}</b> · ${tier(p.rating||1200)}</p><p>Wins ${Math.floor(+p.wins)||0} · Losses ${Math.floor(+p.losses)||0} · Draws ${Math.floor(+p.draws)||0}</p><button onclick="document.getElementById('profilePopup').classList.add('hidden')">CLOSE</button>`;
  $('profilePopup').classList.remove('hidden');}
 $('profilePopup').onclick=e=>{if(e.target.id==='profilePopup')e.target.classList.add('hidden');};
 
@@ -183,7 +240,7 @@ function notation(m){const f=i=>'abcdefgh'[i%8]+(8-((i/8)|0));return NAMES[state
 function updateSide(){const st=L.status(state,activePowers(state.turn));
  const seatNow=state.seats&&state.seats[state.activeSeat];
  $('status').textContent=gameOver?$('status').textContent:(st==='check'?'KING IN DANGER!':seatNow?(isMyTurnSeat()?'Your move — '+seatNow.name:seatNow.name+' to move'+(seatNow.bot?' (bot)':'')):state.turn===myColor||mode==='local'?'Your move':'Opponent move');
- $('history').innerHTML=state.history.slice(-80).map((h,i0)=>{const i=i0+Math.max(0,state.history.length-80);return h.ability?`${i+1}. ABILITY: ${esc(L.ABILITIES[h.ability]?.name||h.ability)}`:h.ownerPower?`${i+1}. ${esc(L.OWNER_POWERS[h.ownerPower]?.name||h.ownerPower)}${h.count?' x'+h.count:''}${h.on!==undefined?' '+(h.on?'ON':'OFF'):''}`:h.move?`${i+1}. ${h.piece?NAMES[h.piece]:''} ${'abcdefgh'[h.move.from%8]}${8-((h.move.from/8)|0)}→${'abcdefgh'[h.move.to%8]}${8-((h.move.to/8)|0)}`:'';}).join('<br>');$('history').scrollTop=99999;
+ $('history').innerHTML=state.history.slice(-80).map((h,i0)=>{const i=i0+Math.max(0,state.history.length-80);return h.ability?`${i+1}. ABILITY: ${esc(L.ABILITIES[h.ability]?.name||h.ability)}`:h.adminPower?`${i+1}. ${esc(L.ADMIN_POWERS[h.adminPower]?.name||h.adminPower)}`:h.ownerPower?`${i+1}. ${esc(L.OWNER_POWERS[h.ownerPower]?.name||h.ownerPower)}${h.count?' x'+h.count:''}${h.on!==undefined?' '+(h.on?'ON':'OFF'):''}`:h.move?`${i+1}. ${h.piece?NAMES[h.piece]:''} ${'abcdefgh'[h.move.from%8]}${8-((h.move.from/8)|0)}→${'abcdefgh'[h.move.to%8]}${8-((h.move.to/8)|0)}`:'';}).join('<br>');$('history').scrollTop=99999;
  const cap=a=>(a||[]).map(t=>NAMES[t]||t).join(', ')||'None';
  $('capturedByMe').innerHTML='<b>Captured</b><br>'+cap(state.captured[myColor]);$('capturedByOpp').innerHTML='<b>Captured</b><br>'+cap(state.captured[state.mode==='ffa3'&&state.turn!==myColor?state.turn:(myColor==='w'?'b':'w')]);
  $('cooldowns').innerHTML='<b>Power cooldowns</b>'+Object.keys(L.POWERS).map(t=>`<div>${NAMES[t]}: ${state.cooldowns[myColor][t]||0}</div>`).join('');
@@ -191,12 +248,12 @@ function updateSide(){const st=L.status(state,activePowers(state.turn));
  const oppColor=state.mode==='ffa3'?(state.turn!==myColor?state.turn:'b'):(myColor==='w'?'b':'w');
  if($('powerMeterOpp'))$('powerMeterOpp').innerHTML=meter(esc(oppProfile.name||'Opponent'),state.powerMeter?.[oppColor]);
  if($('powerMeterMe'))$('powerMeterMe').innerHTML=meter(esc(profile.name||'You'),state.powerMeter?.[myColor]);
- renderGodMove();renderOwnerPowers();$('powerInfo').innerHTML='<b>Anime powers</b>'+Object.keys(profile.powers).filter(t=>!L.OWNER_POWERS[t]).map(t=>`<div>${L.POWERS[t]?L.POWERS[t].name:L.ABILITIES[t]?L.ABILITIES[t].name:t}</div>`).join('')+(isOwner()?'<div><b>OWNER POWERS</b> — use the buttons above</div>':'')+(profile.powers.foresight?'<button id="foresightBtn">FORESIGHT HINT</button>':'')+(profile.powers.survival?`<div>Survival: ${state.survivalReady&&state.survivalReady[myColor]?'ready — saves your King once':'used'}</div>`:'');
+ renderGodMove();renderOwnerPowers();renderAdminPowers();$('powerInfo').innerHTML='<b>Anime powers</b>'+Object.keys(profile.powers).filter(t=>!L.OWNER_POWERS[t]&&!L.ADMIN_POWERS[t]).map(t=>`<div>${L.POWERS[t]?L.POWERS[t].name:L.ABILITIES[t]?L.ABILITIES[t].name:t}</div>`).join('')+(isOwner()?'<div><b>OWNER POWERS</b> — use the buttons above</div>':isAdmin()?'<div><b>ADMIN POWERS</b> — use the buttons above'+(adminVsOwner()?' (disabled vs Owner)':'')+'</div>':'')+(profile.powers.foresight?'<button id="foresightBtn">FORESIGHT HINT</button>':'')+(profile.powers.survival?`<div>Survival: ${state.survivalReady&&state.survivalReady[myColor]?'ready — saves your King once':'used'}</div>`:'');
  renderSeats();renderAbilities();
  const fb=$('foresightBtn');if(fb)fb.onclick=()=>{if(state.turn!==myColor&&mode!=='local')return toast('Foresight on your turn');foresight=L.botMove(state,2,bothPowers());toast(foresight?'Foresight shows best move':'No moves');drawBoard();};}
 function activePowers(color){const seat=state.seats&&state.seats.find(x=>x.color===color);
  const base=seat&&seat.powers?seat.powers:(mode==='local'||color===myColor)?profile.powers:(oppProfile.powers||{k:1});const powers={...base};
- for(const k in L.OWNER_POWERS)delete powers[k];
+ for(const k in L.OWNER_POWERS)delete powers[k];for(const k in L.ADMIN_POWERS)delete powers[k];
  if(isOwner()&&color===myColor&&isMyTurnSeat()){if(godMoveOn)powers.godMove=1;if(infiniteTurnOn)powers.infiniteTurn=1;if(freezeEnemyOn)powers.freezeEnemy=1;if(timeStopOn)powers.timeStop=1;}
  if(isOwner()&&godMoveOn&&mode==='local')powers.godMove=1;return powers;}
 function bothPowers(){return{w:activePowers('w'),b:activePowers('b'),r:activePowers('r')};}
@@ -204,10 +261,13 @@ function winReasonText(){return state.winReason==='power'?'Power Victory':state.
 function leaveRoom(){if(roomUnsub)roomUnsub();roomUnsub=null;roomId=null;roomStartedKey='';$('waiting').classList.add('hidden');}
 function startGame(m,opp,opts){opts=opts||{};if(m!=='online')leaveRoom();gameToken++;clearTimeout(botTimer);anim=null;mode=m;if(opp)oppProfile=opp;state=L.start(opts.custom||'classic');
  if(opts.seats){state.seats=opts.seats;state.activeSeat=0;}
- armedAbility=null;abilityFrom=-1;
+ state.roles={};for(const c of L.colorsOf(state)){const seat=state.seats&&state.seats.find(x=>x.color===c);
+  state.roles[c]=seat?(L.isOwnerProfile(seat)?'owner':(seat.role||'player')):c===myColor?(isOwner()?'owner':profile.role):(L.isOwnerProfile(oppProfile)?'owner':(oppProfile.role||'player'));}
+ if(mode==='local')state.roles[myColor==='w'?'b':'w']='player';
+ armedAbility=null;abilityFrom=-1;armedAdmin=null;adminFrom=-1;lastJumpscareId=null;
  state.survivalReady[myColor]=!!profile.powers.survival;
  for(const c of L.colorsOf(state))state.survivalReady[c]=c===myColor?!!profile.powers.survival:!!(oppProfile.powers&&oppProfile.powers.survival);
- selected=-1;legalCache=[];lastMove=null;foresight=null;godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;stealArmed=false;gameOver=false;$('rematchBtn').classList.add('hidden');$('changeBotBtn').classList.add('hidden');timers={w:600,b:600,r:600};nav('game');renderProfile();drawBoard();$('myTimer').textContent='10:00';$('oppTimer').textContent='10:00';startTimers();maybeBotTurn();}
+ selected=-1;legalCache=[];lastMove=null;foresight=null;godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;jumpscareOn=false;stealArmed=false;gameOver=false;$('rematchBtn').classList.add('hidden');$('changeBotBtn').classList.add('hidden');timers={w:600,b:600,r:600};nav('game');renderProfile();drawBoard();$('myTimer').textContent='10:00';$('oppTimer').textContent='10:00';startTimers();maybeBotTurn();}
 function startTimers(){clearInterval(timerInt);const token=gameToken;timerInt=setInterval(()=>{if(token!==gameToken||gameOver||$('game').classList.contains('hidden'))return;
  const stopped=isOwner()&&timeStopOn&&state.turn===myColor;
  if(!stopped)timers[state.turn]=Math.max(0,(timers[state.turn]??600)-1);
@@ -226,13 +286,15 @@ function doMove(m,remote){if(gameOver||!m)return;const piece=state.board[m.from]
  anim={from:m.from,to:m.to,piece:{...piece},capture:m.capture,start:performance.now()};lastMove=m;
  completeMove(m,remote);}
 function showPromo(cb){const p=$('promo');p.innerHTML='';p.classList.remove('hidden');['q','r','b','n'].forEach(t=>{const b=document.createElement('button');b.textContent=NAMES[t];b.onclick=()=>{p.classList.add('hidden');cb(t);};p.appendChild(b);});}
-function completeMove(m,remote){const before=state;state=L.apply(state,m,bothPowers());
+function completeMove(m,remote){const before=state,mover=before.board[m.from]?before.board[m.from].c:state.turn;state=L.apply(state,m,bothPowers());
  if(state.history.length===before.history.length&&!L.winnerOf(state)){anim=null;toast('That move is not legal');drawBoard();return;}
  selected=-1;legalCache=[];drawBoard();
  const last=state.history[state.history.length-1];
  if(m.god)toast('GOD MOVE!');
  if(last&&last.survivalSaved)toast('SURVIVAL POWER: King saved once — attacker destroyed!');
  if(last&&last.shieldSaved)toast('SUN GOD SHIELD: King capture blocked!');
+ if(last&&last.adminShieldSaved)toast('ADMIN KING SHIELD: King capture blocked!');
+ if(!remote)maybeJumpscare(mover);
  if(last&&last.bombHits)toast('BOMB PAWN EXPLODED — '+last.bombHits+' pieces destroyed!');
  if(!remote)syncOnline();
  const winner=L.winnerOf(state);
@@ -272,6 +334,7 @@ $('board').onpointerdown=e=>{if(gameOver||anim)return;e.preventDefault();
   if(p&&p.c!==myColor&&p.t!=='k'){state=L.ownerPower(state,'stealPiece',myColor,i);stealArmed=false;
    toast('STEAL PIECE — '+NAMES[p.t]+' is yours now!');selected=-1;legalCache=[];syncOnline();renderOwnerPowers();drawBoard();return;}
   return toast('STEAL PIECE: click an enemy piece (not the King)');}
+ if(armedAdmin){handleAdminClick(i);return;}
  if(armedAbility){handleAbilityClick(i);return;}
  if(state.seats&&state.seats.length&&!isMyTurnSeat())return;
  if(mode==='bot'&&state.turn!==myColor)return;if(mode==='online'&&state.turn!==myColor&&!(state.seats&&state.seats.length))return;
@@ -416,6 +479,8 @@ $('joinRoomBtn').onclick=async()=>{const code=$('roomCode').value.trim().toUpper
    if(roomMode!=='classic')showWaiting({mode:roomMode,seats:joined.seats});}
   listenRoom();}
  catch(e){toast(e.message==='notfound'?'Lobby not found — check the code':e.message==='full'?'That lobby is full or already started':'Could not join — check connection');}};
+function applyStateRoles(){state.roles=state.roles||{};for(const c of L.colorsOf(state)){const seat=state.seats&&state.seats.find(x=>x.color===c);
+  state.roles[c]=seat?(L.isOwnerProfile(seat)?'owner':(seat.role||'player')):c===myColor?(isOwner()?'owner':profile.role):(L.isOwnerProfile(oppProfile)?'owner':(oppProfile.role||'player'));}}
 function listenRoom(){if(roomUnsub)roomUnsub();
  roomUnsub=db.collection('animeChessRooms').doc(roomId).onSnapshot(snap=>{
   if(!snap.exists){toast('Lobby closed');$('waiting').classList.add('hidden');return;}
@@ -433,11 +498,12 @@ function listenRoom(){if(roomUnsub)roomUnsub();
   const key=roomId+':'+(d.created||'');
   if(roomStartedKey!==key){roomStartedKey=key;
    startGame('online',oppProfile,{custom:roomMode,seats:remote.seats||d.seats||[]});
-   state=remote;selected=-1;legalCache=[];drawBoard();maybeBotTurn();return;}
+   state=remote;applyStateRoles();selected=-1;legalCache=[];drawBoard();maybeBotTurn();return;}
   if(d.lastBy&&d.lastBy!==me&&JSON.stringify(remote)!==JSON.stringify(state)){
-   state=remote;selected=-1;legalCache=[];anim=null;drawBoard();
+   state=remote;applyStateRoles();selected=-1;legalCache=[];anim=null;drawBoard();
    const last=state.history&&state.history[state.history.length-1];
    if(last&&last.survivalSaved)toast('SURVIVAL POWER: King saved once!');
+   if(state.jumpscareEvent)maybeJumpscare(state.jumpscareEvent.mover);
    if(state.drawOffer&&state.drawOffer!==myColor)toast('Opponent offers a draw — tap DRAW to accept');
    const winner=L.winnerOf(state);
    if(winner)finish(winner,winReasonText());
@@ -487,8 +553,10 @@ function renderPowers(){checkQuestUnlocks();profile=sanitizeProfile(profile);$('
  $('powerGrid').innerHTML+=Object.keys(L.ABILITIES).map(id=>{const a=L.ABILITIES[id],owned=profile.powers[id];
   const quest=Object.entries(a.quest).map(([k,v])=>k+' '+(profile.quest?.[k]||0)+'/'+v).join(' · ');
   return `<div class="card abilityCard"><h3>ABILITY: ${a.name}</h3><p>${a.desc}</p><p>Cooldown ${a.cd} of your moves</p><p>Quest: ${quest}</p><button data-buy-ability="${id}" class="${owned?'dark':'gold'}">${owned?'OWNED':'BUY '+a.cost+' Chess Coins'}</button></div>`;}).join('');
+ $('powerGrid').innerHTML+=Object.keys(L.ADMIN_POWERS).map(k=>{const p=L.ADMIN_POWERS[k];
+  return `<div class="card adminCard"><h3>ADMIN POWER: ${p.name}</h3><p>${p.desc}</p><p>Cooldown ${p.cd} of your moves. Disabled vs Owner — the Owner is immune and overrides admin powers.</p><button disabled class="${isAdmin()?'gold':'dark'}">${isAdmin()?'OWNED — ADMIN ONLY':'ADMIN ONLY'}</button></div>`;}).join('');
  $('powerGrid').innerHTML+=Object.keys(L.OWNER_POWERS).map(k=>{const p=L.OWNER_POWERS[k];
-  return `<div class="card godMoveCard"><h3>OWNER POWER: ${p.name}</h3><p>${p.desc}</p><p>${k==='godMove'?'Toggle it in battle with the GOD MOVE button.':'Use it in battle from OWNER POWERS, or in the Owner Panel.'}</p><button disabled class="${isOwner()?'gold':'dark'}">${isOwner()?'OWNED — OWNER ONLY':'OWNER ONLY'}</button></div>`;}).join('');
+  return `<div class="card godMoveCard"><h3>OWNER POWER: ${p.name}</h3><p>${p.desc}</p><p>${k==='godMove'?'Toggle it in battle with the GOD MOVE button.':k==='jumpscareMode'?'WARNING: flashing face + loud sound (volume capped) on the enemy screen when they move. Toggle in OWNER POWERS.':'Use it in battle from OWNER POWERS, or in the Owner Panel.'}</p><button disabled class="${isOwner()?'gold':'dark'}">${isOwner()?'OWNED — OWNER ONLY':'OWNER ONLY'}</button></div>`;}).join('');
  const bf=$('buyForesight');if(bf)bf.onclick=()=>{if(profile.powers.foresight)return;if(profile.coins<1500)return toast('Need 1500 Chess Coins');profile.coins-=1500;profile.powers.foresight=1;save();renderPowers();};
  document.querySelectorAll('[data-piece]').forEach(c=>drawPieceAt(c.getContext('2d'),{t:c.dataset.piece,c:'w'},15,60,190));
  document.querySelectorAll('[data-buy-ability]').forEach(b=>b.onclick=()=>{const id=b.dataset.buyAbility,cost=L.ABILITIES[id].cost;if(profile.powers[id])return;if(profile.coins<cost)return toast('Need '+cost+' Chess Coins');profile.coins-=cost;profile.powers[id]=1;save();renderPowers();toast(L.ABILITIES[id].name+' unlocked');});
@@ -514,7 +582,7 @@ async function sendChat(){if(chatSending)return;chatSending=true;try{const text=
 $('chatSend').onclick=sendChat;
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 // Profile edit
-function renderProfileEdit(){L.ensureOwnerProfile(profile);$('bannerPreview').style.cssText=safeCssImage(profile.banner);$('pfpPreview').style.cssText=safeCssImage(profile.pfp);$('titleInput').value=displayTitle(profile);$('titleInput').disabled=isOwner();$('titleInput').placeholder=isOwner()?'OWNER title locked':'Custom title';$('stats').innerHTML=`<p><b>${nameHTML(profile)}</b></p><p>${esc(displayTitle(profile))}</p><p>Crown Rating ${profile.rating} · ${tier(profile.rating)}</p><p>Wins ${profile.wins} · Losses ${profile.losses} · Draws ${profile.draws}</p>${isOwner()?'<p><b>GOD MOVE + OP OWNER POWERS owned</b> — use them in battle.</p>':''}${profile.pendingSync?'<p><b>LOCAL ACCOUNT — sync pending.</b> You can play now. To sync online later, log out and LOG IN with the same username + password when your connection works; your progress merges, nothing is lost.</p>':profile.localAccount?'<p>Local account on this phone.</p>':''}`;}
+function renderProfileEdit(){L.ensureOwnerProfile(profile);$('bannerPreview').style.cssText=safeCssImage(profile.banner);$('pfpPreview').style.cssText=safeCssImage(profile.pfp);$('titleInput').value=displayTitle(profile);$('titleInput').disabled=isOwner();$('titleInput').placeholder=isOwner()?'OWNER title locked':'Custom title';$('stats').innerHTML=`<p><b>${nameHTML(profile)}</b></p><p>${esc(displayTitle(profile))}</p><p>Crown Rating ${profile.rating} · ${tier(profile.rating)}</p><p>Wins ${profile.wins} · Losses ${profile.losses} · Draws ${profile.draws}</p>${isOwner()?'<p><b>GOD MOVE + OP OWNER POWERS owned</b> — use them in battle.</p>':isAdmin()?'<p><b>ADMIN POWERS owned</b> — extra move, revive, king shield, teleport, freeze. Disabled vs Owner.</p>':''}${profile.pendingSync?'<p><b>LOCAL ACCOUNT — sync pending.</b> You can play now. To sync online later, log out and LOG IN with the same username + password when your connection works; your progress merges, nothing is lost.</p>':profile.localAccount?'<p>Local account on this phone.</p>':''}`;}
 function readImage(input,key){const f=input.files[0];input.value='';if(!f)return;
  if(!/^image\//.test(f.type))return toast('Pick an image file');
  if(f.size>12*1024*1024)return toast('Image too big — pick one under 12MB');
@@ -530,18 +598,19 @@ function readImage(input,key){const f=input.files[0];input.value='';if(!f)return
   img.src=r.result;};r.readAsDataURL(f);}
 $('pfpFile').onchange=e=>readImage(e.target,'pfp');$('bannerFile').onchange=e=>readImage(e.target,'banner');
 $('saveProfile').onclick=()=>{profile.title=isOwner()?'OWNER':($('titleInput').value.trim()||profile.title);save();renderProfileEdit();toast('Profile saved');};
-$('logoutBtn').onclick=async()=>{authToken++;gameToken++;clearTimeout(botTimer);if(roomUnsub)roomUnsub();roomUnsub=null;if(chatUnsub)chatUnsub();chatUnsub=null;roomId=null;roomStartedKey='';if(auth)await auth.signOut().catch(()=>{});uid=null;godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;stealArmed=false;localStorage.removeItem('animeChessGuest');localStorage.removeItem('animeChessSession');$('staffPanel').classList.add('hidden');$('app').classList.add('hidden');$('login').classList.remove('hidden');if(profile.name&&profile.name!=='Guest')$('username').value=profile.name;$('password').value='';$('loginMsg').textContent=profile.pendingSync?'Local account saved on this phone. LOG IN with the same password to sync online.':'';renderProfile();};
+$('logoutBtn').onclick=async()=>{authToken++;gameToken++;clearTimeout(botTimer);if(roomUnsub)roomUnsub();roomUnsub=null;if(chatUnsub)chatUnsub();chatUnsub=null;roomId=null;roomStartedKey='';if(auth)await auth.signOut().catch(()=>{});uid=null;godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;jumpscareOn=false;stealArmed=false;armedAdmin=null;localStorage.removeItem('animeChessGuest');localStorage.removeItem('animeChessSession');$('staffPanel').classList.add('hidden');$('app').classList.add('hidden');$('login').classList.remove('hidden');if(profile.name&&profile.name!=='Guest')$('username').value=profile.name;$('password').value='';$('loginMsg').textContent=profile.pendingSync?'Local account saved on this phone. LOG IN with the same password to sync online.':'';renderProfile();};
 // Staff panel draggable
 function openStaff(kind){if(kind==='owner'&&!isOwner())return toast('Owner only');if(kind==='admin'&&profile.role!=='admin'&&!isOwner())return toast('Admin only');const p=$('staffPanel');p.classList.remove('hidden');$('staffTitle').textContent=kind==='owner'?'OWNER PANEL':'ADMIN PANEL';
  $('staffBody').innerHTML=`<button id="grantCoins">+1000 Chess Coins</button><button id="unlockPowers">Unlock all powers</button>
  <input id="staffTarget" placeholder="Player username"><div class="row"><button id="banBtn">BAN</button><button id="unbanBtn">UNBAN</button></div>
  ${kind==='owner'?'<div class="row"><button id="makeAdmin">MAKE ADMIN</button><button id="removeAdmin">REMOVE ADMIN</button></div>':''}
+ ${kind==='admin'?'<h3>ADMIN BATTLE POWERS</h3><div class="ownerPowerGrid">'+ADMIN_ORDER.map(k=>`<button data-admin-power="${k}" class="adminPowerBtn">${L.ADMIN_POWERS[k].name}</button>`).join('')+'</div><p>Cooldown-capped. Disabled vs Owner — Owner is immune.</p>':''}
  ${kind==='owner'?'<h3>BATTLE POWERS</h3><div class="ownerPowerGrid">'+OWNER_ORDER.map(k=>`<button data-owner-power="${k}" class="ownerPowerBtn ${ownerToggleOn(k)?'on':''} ${k==='winNow'||k==='nukeBoard'?'danger':''}">${ownerPowerLabel(k)}</button>`).join('')+'</div><p>Battle controls — toggles and instant powers for the current game.</p>':''}
  <h3>Players</h3><div id="staffPlayers"></div>`;
  const list=playersCache.length?playersCache:[profile];$('staffPlayers').innerHTML=list.map((x,i)=>`<div class="playerRow" data-sidx="${i}">${avatarHTML(x)}<b>${nameHTML(x)}</b><small>${esc(displayTitle(x))} · Crown ${Math.floor(+x.rating)||1200}</small></div>`).join('');
  document.querySelectorAll('[data-sidx]').forEach(e=>e.onclick=()=>{$('staffTarget').value=list[+e.dataset.sidx].name;showProfile(list[+e.dataset.sidx]);});
  $('grantCoins').onclick=()=>{profile.coins+=1000;save();toast('+1000 Chess Coins');};
- $('unlockPowers').onclick=()=>{Object.keys(L.POWERS).forEach(t=>profile.powers[t]=1);profile.powers.survival=1;profile.powers.foresight=1;for(const id in L.ABILITIES)profile.powers[id]=1;if(isOwner())for(const k in L.OWNER_POWERS)profile.powers[k]=1;save();toast('All powers unlocked');};
+ $('unlockPowers').onclick=()=>{Object.keys(L.POWERS).forEach(t=>profile.powers[t]=1);profile.powers.survival=1;profile.powers.foresight=1;for(const id in L.ABILITIES)profile.powers[id]=1;if(isOwner())for(const k in L.OWNER_POWERS)profile.powers[k]=1;if(isAdmin())for(const k in L.ADMIN_POWERS)profile.powers[k]=1;save();toast('All powers unlocked');};
  const targetAction=async fields=>{const name=$('staffTarget').value.trim().toLowerCase();if(!name||!db)return toast('Enter username');
   try{const snap=await db.collection('animeChessPlayers').where('nameLower','==',name).limit(1).get();if(snap.empty)return toast('Player not found');
    const doc=snap.docs[0],data=doc.data();if(isOwner(data)||L.normalizedName(name)==='rizz')return toast('Cannot moderate Owner');
@@ -549,6 +618,7 @@ function openStaff(kind){if(kind==='owner'&&!isOwner())return toast('Owner only'
    await doc.ref.update(fields);toast('Done');}
   catch(e){toast('Could not update player');}};
  $('banBtn').onclick=()=>targetAction({banned:true,banReason:'Banned by staff'});$('unbanBtn').onclick=()=>targetAction({banned:false});
+ if(kind==='admin')renderAdminPowers();
  if(kind==='owner'){$('makeAdmin').onclick=()=>targetAction({role:'admin'});$('removeAdmin').onclick=()=>targetAction({role:'player'});renderOwnerPowers();}}
 $('ownerBtn').onclick=()=>openStaff('owner');$('adminBtn').onclick=()=>openStaff('admin');
 $('godMoveBtn').onclick=()=>{if(!isOwner())return toast('GOD MOVE is Owner only');godMoveOn=!godMoveOn;
@@ -593,7 +663,7 @@ async function localFallback(v,reason,msg){const accounts=localAccounts(),hash=a
  else if(!profile.name||profile.name==='Guest'||L.normalizedName(profile.name)!==L.normalizedName(v.username))profile=freshProfile(v.username);
  profile.name=v.username;profile.nameLower=v.username.toLowerCase();
  profile.role=L.normalizedName(v.username)==='rizz'?'owner':(profile.role==='admin'?'admin':'player');
- if(profile.role!=='owner'&&profile.powers)for(const k in L.OWNER_POWERS)delete profile.powers[k];
+ L.ensureOwnerProfile(profile);
  profile.localAccount=true;profile.pendingSync=true;profile.accountEmail=v.email;
  accounts[v.email]={name:v.username,hash,profile:{...profile},pendingSync:true,created:(rec&&rec.created)||Date.now(),updated:Date.now()};
  storeLocalAccounts(accounts);uid=null;

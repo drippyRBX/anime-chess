@@ -216,3 +216,20 @@ button{min-height:44px}
  .seatChip{font-size:13px}
  .timerRow{gap:5px}#status{font-size:14px}
 }
+
+/* v11 ADMIN POWERS + JUMPSCARE MODE */
+.adminPowers{display:flex;flex-direction:column;gap:8px;background:#0a1a2a;border:3px solid #00c2ff;border-radius:12px;padding:10px;box-shadow:5px 5px 0 #0a0418}
+.adminPowers b{color:#7dd3fc;font-family:"Arial Black",Arial,sans-serif;letter-spacing:1px;text-align:center}
+.adminPowers p{margin:0;font-size:12px;font-weight:700;color:#d9c8ff}
+.adminPowers .adminBlocked{color:#ffb3ab;text-align:center}
+.adminPowerBtn{width:100%;background:#123a52;color:#dff6ff;border-color:#00c2ff;font-size:14px;padding:12px 8px}
+.adminPowerBtn.on{background:#00c2ff;color:#04222e}
+.adminPowerBtn:disabled{opacity:.45}
+.adminCard{border-color:#00c2ff}.adminCard h3{color:#7dd3fc}
+#jumpscare{position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#jumpscare.hidden{display:none}
+#jumpscareCanvas{width:min(100vw,100vh);height:min(100vw,100vh);object-fit:contain}
+#jumpscare b{position:absolute;bottom:18px;color:#f00;font-family:"Arial Black",Arial,sans-serif;letter-spacing:2px;text-shadow:2px 2px 0 #000}
+#jumpscare.flash{animation:jumpscareFlash .12s steps(2) 4}
+@keyframes jumpscareFlash{0%{filter:invert(0)}50%{filter:invert(1) hue-rotate(90deg)}100%{filter:invert(0)}}
+@media(prefers-reduced-motion:reduce){#jumpscare.flash{animation:none}}

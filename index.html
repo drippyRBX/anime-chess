@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=10"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=11"></head>
 <body>
-<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v10 BUG FIXES — FASTER BOT, FIXED LOBBIES</small></div>
+<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v11 ADMIN POWERS + JUMPSCARE MODE</small></div>
 
 <div id="login" class="screen hidden"><div class="panel loginCard"><div class="logo small">ANIME<span>CHESS</span></div>
 <div class="profilePreview"><div id="loginBanner"></div><div id="loginPfp"></div><b id="loginName">Player</b><span id="loginOwnerTag" class="roleTag ownerTag hidden">OWNER</span><span id="loginTitle" class="loginTitle hidden">OWNER</span><span class="loginRating">Crown Rating 1200</span></div>
@@ -29,7 +29,7 @@
 <section id="game" class="view hidden"><div class="gameWrap">
 <div class="side"><div id="seatsStrip"></div><div id="oppCard" class="playerCard"></div><div id="powerMeterOpp"></div><div id="capturedByOpp"></div><div id="history"></div><button id="rematchBtn" class="big gold hidden">REMATCH BOT</button><button id="changeBotBtn" class="hidden">CHANGE BOT / DIFFICULTY</button><button id="resignBtn">RESIGN</button><button id="drawBtn">DRAW</button><button data-nav="home">MENU</button></div>
 <div class="boardBox"><div class="timerRow"><span id="oppTimer"></span><b id="status"></b><span id="myTimer"></span></div><canvas id="board" width="800" height="800"></canvas><div id="promo" class="hidden"></div></div>
-<div class="side"><div id="myCard" class="playerCard"></div><button id="godMoveBtn" class="godMoveBtn hidden" aria-pressed="false">GOD MOVE: OFF</button><div id="ownerPowers" class="ownerPowers hidden"></div><div id="abilityPanel" class="abilityPanel"></div><div id="powerMeterMe"></div><div id="capturedByMe"></div><div id="powerInfo"></div><div id="cooldowns"></div></div>
+<div class="side"><div id="myCard" class="playerCard"></div><button id="godMoveBtn" class="godMoveBtn hidden" aria-pressed="false">GOD MOVE: OFF</button><div id="ownerPowers" class="ownerPowers hidden"></div><div id="adminPowers" class="adminPowers hidden"></div><div id="abilityPanel" class="abilityPanel"></div><div id="powerMeterMe"></div><div id="capturedByMe"></div><div id="powerInfo"></div><div id="cooldowns"></div></div>
 </div></section>
 
 <section id="powers" class="view hidden"><h2>ANIME POWERS</h2><p>Buy powers with Chess Coins earned from wins. Powers trigger in battle with cooldowns.</p><div id="powerGrid" class="cards"></div></section>
@@ -48,9 +48,9 @@
 <button id="ownerFloatBtn" class="ownerFloatBtn hidden" title="Drag me. Tap to open the Owner Panel.">OWNER PANEL</button>
 <div id="profilePopup" class="modal hidden"><div class="modalCard" id="profilePopupCard"></div></div>
 <div id="staffPanel" class="hidden"><div id="staffHead"><b id="staffTitle">OWNER PANEL</b><span><button id="staffMin">_</button><button id="staffClose">X</button></span></div><div id="staffBody"></div></div>
-<div id="toast"></div>
+<div id="jumpscare" class="hidden" aria-hidden="true"><canvas id="jumpscareCanvas" width="900" height="900"></canvas><b>WARNING: JUMPSCARE MODE</b></div><div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="logic.js?v=10"></script><script src="game.js?v=10"></script>
+<script src="logic.js?v=11"></script><script src="game.js?v=11"></script>
 </body></html>

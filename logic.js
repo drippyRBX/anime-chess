@@ -22,7 +22,15 @@ const OWNER_POWERS={
  stealPiece:{name:'STEAL PIECE',desc:'Arm it, then click an enemy piece (not the King) to steal it to your side.',toggle:1},
  promoteAll:{name:'PROMOTE ALL',desc:'Every one of your pawns becomes a Queen.'},
  timeStop:{name:'TIME STOP',desc:'Your clock stops while it is ON. The enemy clock keeps ticking.',toggle:1},
- winNow:{name:'WIN NOW',desc:'Win the game instantly.'}};
+ winNow:{name:'WIN NOW',desc:'Win the game instantly.'},
+ jumpscareMode:{name:'JUMPSCARE MODE',desc:'WARNING: flashing face + loud sound (volume capped) on the enemy screen whenever they move.',toggle:1}};
+// Admin powers: strong, but cooldown-capped and NEVER usable against the Owner.
+const ADMIN_POWERS={
+ adminExtraMove:{name:'ADMIN EXTRA MOVE',desc:'Move again after your next move.',cd:8,target:'none'},
+ adminRevive:{name:'ADMIN REVIVE',desc:'Revive one captured piece (up to Rook) on an empty square.',cd:10,target:'empty'},
+ adminShieldKing:{name:'ADMIN KING SHIELD',desc:'Your King cannot be captured until after your next turn. Owner ignores it.',cd:8,target:'none'},
+ adminTeleport:{name:'ADMIN TELEPORT',desc:'Teleport one of your pieces (not King) to any empty square.',cd:8,target:'own-empty'},
+ adminFreeze:{name:'ADMIN FREEZE',desc:'Freeze one enemy piece (not King) for 2 rounds.',cd:8,target:'enemy'}};
 const MODES={
  classic:{name:'CLASSIC 1V1',seats:2,teams:0,desc:'Normal Anime Chess.'},
  team2:{name:'2V2 TEAM CHESS',seats:4,teams:2,desc:'Two teammates share one army. Turns rotate A1, B1, A2, B2. Bots fill empty seats.'},
@@ -49,7 +57,7 @@ function start(mode){mode=MODES[mode]?mode:'classic';const b=Array(64).fill(null
   army('w',[['q',59],['k',60],['b',61],['n',62],['r',63]],[52,53,54,55]);
   army('b',[['q',3],['k',4],['b',5],['n',6],['r',7]],[12,13,14,15]);
   army('r',[['r',16],['n',24],['b',32],['q',40],['k',48]],[25,33,41,49]);}
- return{mode,board:b,turn:'w',castling,ep:-1,half:0,full:1,history:[],captured:{w:[],b:[],r:[]},shields:{},cooldowns:{w:{},b:{},r:{}},extraMove:null,shieldKing:null,powerMeter:{w:0,b:0,r:0},survivalReady:{w:null,b:null,r:null},winner:null,winReason:null,infiniteTurn:{w:false,b:false,r:false},freezeEnemy:{w:false,b:false,r:false},timeStop:{w:false,b:false,r:false},eliminated:{},seats:[],activeSeat:0,abilityCd:{w:{},b:{},r:{}},doubleMove:{},reverseDir:1,portals:[]};}
+ return{mode,board:b,turn:'w',castling,ep:-1,half:0,full:1,history:[],captured:{w:[],b:[],r:[]},shields:{},cooldowns:{w:{},b:{},r:{}},extraMove:null,shieldKing:null,powerMeter:{w:0,b:0,r:0},survivalReady:{w:null,b:null,r:null},winner:null,winReason:null,infiniteTurn:{w:false,b:false,r:false},freezeEnemy:{w:false,b:false,r:false},timeStop:{w:false,b:false,r:false},jumpscareMode:{w:false,b:false,r:false},jumpscareEvent:null,adminCd:{w:{},b:{},r:{}},adminShieldKing:null,roles:{},eliminated:{},seats:[],activeSeat:0,abilityCd:{w:{},b:{},r:{}},doubleMove:{},reverseDir:1,portals:[]};}
 const xy=i=>[i%8,(i/8)|0], idx=(x,y)=>y*8+x, inside=(x,y)=>x>=0&&x<8&&y>=0&&y<8, opp=c=>c==='w'?'b':'w';
 const COLORS=['w','b','r'];
 function colorsOf(s){return s&&s.mode==='ffa3'?COLORS:['w','b'];}
@@ -64,8 +72,8 @@ function clone(s){if(!s||typeof s!=='object')return s;const o={...s};
   o.cooldowns[c]={...(s.cooldowns?.[c]||{})};o.abilityCd[c]={...(s.abilityCd?.[c]||{})};}
  o.shields={...(s.shields||{})};o.powerMeter={...(s.powerMeter||{})};
  o.survivalReady={...(s.survivalReady||{})};o.eliminated={...(s.eliminated||{})};
- o.doubleMove={...(s.doubleMove||{})};o.portals=Array.isArray(s.portals)?s.portals.slice():[];
- for(const k of['infiniteTurn','freezeEnemy','timeStop'])o[k]={...(s[k]||{})};
+ o.doubleMove={...(s.doubleMove||{})};o.portals=Array.isArray(s.portals)?s.portals.slice():[];o.adminCd={};for(const c of COLORS)o.adminCd[c]={...(s.adminCd?.[c]||{})};o.roles={...(s.roles||{})};o.jumpscareEvent=s.jumpscareEvent?{...s.jumpscareEvent}:null;
+ for(const k of['infiniteTurn','freezeEnemy','timeStop','jumpscareMode'])o[k]={...(s[k]||{})};
  o.seats=Array.isArray(s.seats)?s.seats.map(x=>x?{...x,powers:x.powers?{...x.powers}:x.powers}:x):[];
  return o;}
 function powersFor(powers,color){if(!powers)return{};const nested=['w','b','r'].some(c=>powers[c]&&typeof powers[c]==='object');return nested?(powers[color]||{}):powers;}
@@ -74,7 +82,10 @@ function ensureWinState(s){const obj=v=>v&&typeof v==='object'&&!Array.isArray(v
  s.powerMeter=obj(s.powerMeter);s.survivalReady=obj(s.survivalReady);
  if(!COLORS.includes(s.winner))s.winner=null;
  if(typeof s.winReason!=='string')s.winReason=null;
- for(const k of['infiniteTurn','freezeEnemy','timeStop'])s[k]=obj(s[k]);
+ for(const k of['infiniteTurn','freezeEnemy','timeStop','jumpscareMode'])s[k]=obj(s[k]);
+ s.adminCd=obj(s.adminCd);for(const c of COLORS)s.adminCd[c]=obj(s.adminCd[c]);
+ s.roles=obj(s.roles);if(!COLORS.includes(s.adminShieldKing))s.adminShieldKing=null;
+ if(!s.jumpscareEvent||typeof s.jumpscareEvent!=='object')s.jumpscareEvent=null;
  s.captured=obj(s.captured);s.cooldowns=obj(s.cooldowns);s.abilityCd=obj(s.abilityCd);
  for(const c of COLORS){if(!Array.isArray(s.captured[c]))s.captured[c]=[];
   s.cooldowns[c]=obj(s.cooldowns[c]);s.abilityCd[c]=obj(s.abilityCd[c]);
@@ -96,14 +107,15 @@ function normalizeState(s){if(!s||typeof s!=='object'||Array.isArray(s))return s
  if(!COLORS.includes(s.turn)||(s.mode!=='ffa3'&&s.turn==='r'))s.turn='w';
  if(!s.castling||typeof s.castling!=='object')s.castling={wK:0,wQ:0,bK:0,bQ:0};
  if(!Array.isArray(s.history))s.history=[];
- s.history=s.history.filter(h=>h&&typeof h==='object'&&((h.move&&Number.isInteger(h.move.from)&&Number.isInteger(h.move.to))||h.ability||h.ownerPower)).slice(-400);
+ s.history=s.history.filter(h=>h&&typeof h==='object'&&((h.move&&Number.isInteger(h.move.from)&&Number.isInteger(h.move.to))||h.ability||h.ownerPower||h.adminPower)).slice(-400);
  if(!Number.isInteger(s.ep)||s.ep<-1||s.ep>63)s.ep=-1;
  s.half=Math.max(0,Math.min(999,+s.half||0));
  ensureWinState(s);
  for(const c of COLORS){s.captured[c]=s.captured[c].filter(t=>VAL[t]!==undefined);
   s.powerMeter[c]=Math.max(0,Math.min(POWER_GOAL,+s.powerMeter[c]||0));
   for(const k in s.cooldowns[c])s.cooldowns[c][k]=Math.max(0,+s.cooldowns[c][k]||0);
-  for(const k in s.abilityCd[c])s.abilityCd[c][k]=Math.max(0,+s.abilityCd[c][k]||0);}
+  for(const k in s.abilityCd[c])s.abilityCd[c][k]=Math.max(0,+s.abilityCd[c][k]||0);
+  for(const k in s.adminCd[c])s.adminCd[c][k]=Math.max(0,+s.adminCd[c][k]||0);}
  for(const k in s.shields)if(!s.board[k])delete s.shields[k];
  s.seats=s.seats.filter(x=>x&&typeof x==='object'&&COLORS.includes(x.color)).slice(0,6);
  s.activeSeat=s.seats.length?Math.max(0,Math.min(s.seats.length-1,s.activeSeat|0)):0;
@@ -123,7 +135,12 @@ function attacked(s,sq,by){const[x,y]=xy(sq);
  return false;}
 function kingSq(s,c){return s.board.findIndex(p=>p&&p.t==='k'&&p.c===c);}
 function inCheck(s,c){const k=kingSq(s,c);if(k<0)return false;return colorsOf(s).some(o=>o!==c&&attacked(s,k,o));}
-function pseudo(s,i,powers){const p=s.board[i];if(!p||p.frozen>0)return[];powers=powersFor(powers,p.c);const[x,y]=xy(i),moves=[];
+function colorRole(s,color){if(s.roles&&s.roles[color])return s.roles[color];const seat=(s.seats||[]).find(x=>x&&x.color===color);if(seat)return isOwnerProfile(seat)?'owner':(seat.role||'player');return'player';}
+function isOwnerColor(s,color){return colorRole(s,color)==='owner';}
+function isAdminColor(s,color){return colorRole(s,color)==='admin';}
+function ownerOpponent(s,color){return colorsOf(s).some(c=>c!==color&&!s.eliminated?.[c]&&isOwnerColor(s,c));}
+function adminBlockReason(s,color){if(isOwnerColor(s,color))return'Owner uses OWNER POWERS, not admin powers';if(!isAdminColor(s,color))return'Admin only';if(ownerOpponent(s,color))return'ADMIN POWERS DISABLED VS OWNER — the Owner is immune';return'';}
+function pseudo(s,i,powers){const p=s.board[i];if(!p||(p.frozen>0&&!isOwnerColor(s,p.c)))return[];powers=powersFor(powers,p.c);const[x,y]=xy(i),moves=[];
  if(powers.godMove){for(let to=0;to<64;to++){if(to===i)continue;const t=s.board[to];if(t&&t.c===p.c)continue;moves.push(t?{from:i,to,capture:t.t,god:1}:{from:i,to,god:1});}return moves;}
  const add=(a,b,extra)=>{if(!inside(a,b))return false;const t=s.board[idx(a,b)];if(!t){moves.push(Object.assign({from:i,to:idx(a,b)},extra));return true;}if(t.c!==p.c)moves.push(Object.assign({from:i,to:idx(a,b),capture:t.t},extra));return false;};
  if(p.t==='p'&&p.c==='r'){const startCol=1;
@@ -149,7 +166,7 @@ function pseudo(s,i,powers){const p=s.board[i];if(!p||p.frozen>0)return[];powers
  return moves;}
 function apply(s,m,powers,trusted){const n=ensureWinState(clone(Array.isArray(s?.board)&&s.board.length===64&&s.captured&&s.cooldowns?s:normalizeState(clone(s))));
  if(!m||!Number.isInteger(m.from)||!Number.isInteger(m.to)||m.from<0||m.from>63||m.to<0||m.to>63||m.from===m.to)return n;
- const p=n.board[m.from];if(!p||n.winner||p.c!==n.turn||p.frozen>0)return n;
+ const p=n.board[m.from];if(!p||n.winner||p.c!==n.turn||(p.frozen>0&&!isOwnerColor(n,p.c)))return n;
  const dest=n.board[m.to];if(dest&&dest.c===p.c)return n;
  if(!trusted){const match=legal(n,p.c,powers).find(x=>x.from===m.from&&x.to===m.to&&!!x.castle===!!m.castle&&!!x.ep===!!m.ep);
   if(!match)return n;m={...match,promo:['q','r','b','n'].includes(m.promo)?m.promo:undefined};}
@@ -159,6 +176,8 @@ function apply(s,m,powers,trusted){const n=ensureWinState(clone(Array.isArray(s?
   if(p.t!=='k'||m.from!==home||n.board[rSq]?.t!=='r'||n.board[rSq]?.c!==p.c)return n;}const moverPowers=powersFor(powers,p.c);const captured=m.ep?n.board[m.to+(p.c==='w'?8:-8)]:n.board[m.to];
  // shields (GOD MOVE has no limit and cannot be blocked)
  if(!m.god&&captured&&n.shields[m.to]){delete n.shields[m.to];n.history.push({move:m,blocked:1});n.turn=nextColor(n,p.c);advanceSeat(n);return n;}
+ if(!m.god&&captured&&captured.t==='k'&&n.adminShieldKing===captured.c&&!isOwnerColor(n,p.c)){n.adminShieldKing=null;n.history.push({move:m,blocked:1,adminShieldSaved:1});n.turn=nextColor(n,p.c);advanceSeat(n);return n;}
+ if(captured&&captured.t==='k'&&n.adminShieldKing===captured.c)n.adminShieldKing=null; // Owner overrides admin shield
  if(!m.god&&captured&&captured.t==='k'&&n.shieldKing===captured.c){n.shieldKing=null;n.history.push({move:m,blocked:1,shieldSaved:1});n.turn=nextColor(n,p.c);advanceSeat(n);return n;}
  if(!m.god&&captured&&captured.t==='k'){
    const ready=n.survivalReady[captured.c]===null||n.survivalReady[captured.c]===undefined?!!powersFor(powers,captured.c).survival:!!n.survivalReady[captured.c];
@@ -192,7 +211,10 @@ function apply(s,m,powers,trusted){const n=ensureWinState(clone(Array.isArray(s?
  for(const q of n.board)if(q&&q.frozen>0&&q.c===p.c)q.frozen--;
  if(n.shieldKing&&n.shieldKing!==p.c)n.shieldKing=null;
  for(const k in n.abilityCd[p.c])if(n.abilityCd[p.c][k]>0)n.abilityCd[p.c][k]--;
+ for(const k in n.adminCd[p.c])if(n.adminCd[p.c][k]>0)n.adminCd[p.c][k]--;
+ if(n.adminShieldKing&&n.adminShieldKing!==p.c&&nextColor(n,p.c)!==n.adminShieldKing)n.adminShieldKing=null;
  n.history.push({move:m,captured:captured?captured.t:null,piece:p.t,bombHits});
+ for(const c of colorsOf(n))if(c!==p.c&&n.jumpscareMode[c]&&isOwnerColor(n,c))n.jumpscareEvent={id:Date.now()+'-'+Math.random().toString(36).slice(2,8),by:c,mover:p.c,at:Date.now()};
  const infinite=!!(moverPowers.infiniteTurn||n.infiniteTurn[p.c]);
  const frozen=!!(moverPowers.freezeEnemy||n.freezeEnemy[p.c]);
  if(!n.winner&&(infinite||frozen))extra=true;
@@ -215,6 +237,8 @@ function winnerOf(s){ensureWinState(s);if(s.winner)return s.winner;
 function ownerPower(s,action,color,target,value){const n=ensureWinState(clone(s));if(n.winner||!OWNER_POWERS[action])return n;
  const enemy=color==='w'?'b':'w',enemies=colorsOf(n).filter(c=>c!==color),king=kingSq(n,color);let count=0;
  const log=extra=>n.history.push(Object.assign({ownerPower:action,move:{from:king>=0?king:0,to:target>=0&&target<64?target:(king>=0?king:0)},piece:'k',captured:null},extra||{}));
+ if(n.adminShieldKing&&n.adminShieldKing!==color&&ownerOpponent(n,n.adminShieldKing))n.adminShieldKing=null;
+ for(const q of n.board)if(q&&q.c===color&&q.frozen)q.frozen=0;
  if(action==='infiniteTurn'){n.infiniteTurn[color]=value===undefined?!n.infiniteTurn[color]:!!value;log({on:n.infiniteTurn[color]});}
  else if(action==='timeStop'){n.timeStop[color]=value===undefined?!n.timeStop[color]:!!value;log({on:n.timeStop[color]});}
  else if(action==='freezeEnemy'){n.freezeEnemy[color]=value===undefined?!n.freezeEnemy[color]:!!value;
@@ -234,7 +258,25 @@ function ownerPower(s,action,color,target,value){const n=ensureWinState(clone(s)
      if(p.t==='p'&&((color==='w'&&target<8)||(color==='b'&&target>=56)||(color==='r'&&target%8===7)))p.t='q';count=1;}
    log({count});}
  else if(action==='promoteAll'){for(const p of n.board)if(p&&p.c===color&&p.t==='p'){p.t='q';count++;}log({count});}
+ else if(action==='jumpscareMode'){n.jumpscareMode[color]=value===undefined?!n.jumpscareMode[color]:!!value;log({on:n.jumpscareMode[color]});}
  else if(action==='winNow'){n.winner=color;n.winReason='owner';count=1;log({count});}
+ return n;}
+function adminPower(s,action,color,from,to){const def=ADMIN_POWERS[action];if(!def)return s;
+ const n=ensureWinState(clone(s));
+ if(n.winner||n.eliminated[color]||n.turn!==color)return s;
+ if(adminBlockReason(n,color))return s; // disabled vs Owner, Owner immune
+ if((n.adminCd[color][action]||0)>0)return s;
+ const piece=from>=0?n.board[from]:null,target=to>=0?n.board[to]:null;let ok=false,count=0;
+ if(action==='adminExtraMove'){if(!n.doubleMove[color]){n.doubleMove[color]=true;ok=true;}}
+ else if(action==='adminShieldKing'){if(kingSq(n,color)>=0){n.adminShieldKing=color;ok=true;}}
+ else if(action==='adminTeleport'){if(piece&&piece.c===color&&piece.t!=='k'&&to>=0&&!target){n.board[to]=piece;n.board[from]=null;delete n.shields[from];if(piece.t==='p'&&((color==='w'&&to<8)||(color==='b'&&to>=56)||(color==='r'&&to%8===7)))piece.t='q';ok=true;}}
+ else if(action==='adminFreeze'){if(target&&target.c!==color&&target.t!=='k'&&!isOwnerColor(n,target.c)){target.frozen=2;ok=true;}}
+ else if(action==='adminRevive'){if(to>=0&&!target){let best=null,bestFrom=null,bestIdx=-1;
+   for(const c of colorsOf(n)){if(c===color)continue;(n.captured[c]||[]).forEach((t,i)=>{if(t==='k'||t==='q')return;if(!best||VAL[t]>VAL[best]){best=t;bestFrom=c;bestIdx=i;}});}
+   if(best){n.captured[bestFrom].splice(bestIdx,1);n.board[to]={t:(best==='p'&&((color==='w'&&to<8)||(color==='b'&&to>=56)||(color==='r'&&to%8===7)))?'q':best,c:color};ok=true;count=1;}}}
+ if(!ok)return s;
+ n.adminCd[color][action]=def.cd;
+ n.history.push({adminPower:action,color,move:{from:from>=0?from:kingSq(n,color),to:to>=0?to:kingSq(n,color)},piece:piece?piece.t:'k',captured:null,count});
  return n;}
 function ability(s,id,color,from,to){const n=ensureWinState(clone(s));const def=ABILITIES[id];
  if(!def||n.winner||n.eliminated[color]||n.turn!==color)return s;
@@ -248,12 +290,12 @@ function ability(s,id,color,from,to){const n=ensureWinState(clone(s));const def=
    for(const q of[piece,target])if(q.t==='p'&&((color==='w'&&n.board.indexOf(q)<8)||(color==='b'&&n.board.indexOf(q)>=56)||(color==='r'&&n.board.indexOf(q)%8===7)))q.t='q';
    ok=true;}}
  else if(id==='clonePawn'){if(own(piece)&&piece.t==='p'&&to>=0&&!target){const[x1,y1]=xy(from),[x2,y2]=xy(to);if(Math.abs(x1-x2)<=1&&Math.abs(y1-y2)<=1&&(x1!==x2||y1!==y2)){n.board[to]={t:(color==='w'&&to<8)||(color==='b'&&to>=56)||(color==='r'&&to%8===7)?'q':'p',c:color};ok=true;}}}
- else if(id==='meteor'){if(enemy(target)&&target.t!=='k'){n.captured[color].push(target.t);addPower(n,color,target.t);n.board[to]=null;delete n.shields[to];ok=true;count=1;}}
+ else if(id==='meteor'){if(enemy(target)&&target.t!=='k'&&!(isAdminColor(n,color)&&isOwnerColor(n,target.c))){n.captured[color].push(target.t);addPower(n,color,target.t);n.board[to]=null;delete n.shields[to];ok=true;count=1;}}
  else if(id==='shieldAll'){for(let i=0;i<64;i++)if(own(n.board[i])){n.shields[i]=1;count++;}n.shieldKing=color;ok=count>0;}
  else if(id==='doubleMove'){n.doubleMove[color]=true;ok=true;}
  else if(id==='reverseTurn'){n.reverseDir=-(n.reverseDir||1);if(n.mode!=='ffa3'&&!(n.seats&&n.seats.length))n.doubleMove[color]=true;ok=true;}
  else if(id==='bombPawn'){if(own(piece)&&piece.t==='p'&&!piece.bomb){piece.bomb=1;ok=true;}}
- else if(id==='freezePiece'){if(enemy(target)&&target.t!=='k'){target.frozen=2;ok=true;}}
+ else if(id==='freezePiece'){if(enemy(target)&&target.t!=='k'&&!(isAdminColor(n,color)&&isOwnerColor(n,target.c))){target.frozen=2;ok=true;}}
  else if(id==='healRevive'){if(to>=0&&!target){let found=null;for(const c of colorsOf(n)){if(c===color)continue;const i=(n.captured[c]||[]).findIndex(t=>t!=='k');if(i>=0){found=n.captured[c].splice(i,1)[0];break;}}if(found){n.board[to]={t:(found==='p'&&((color==='w'&&to<8)||(color==='b'&&to>=56)||(color==='r'&&to%8===7)))?'q':found,c:color};ok=true;count=1;}}}
  else if(id==='gravityPull'){const moves=[];for(let i=0;i<64;i++){const q=n.board[i];if(!enemy(q)||q.t==='k')continue;const[x,y]=xy(i);const nx=x+(x<3?1:x>4?-1:0),ny=y+(y<3?1:y>4?-1:0);if((nx!==x||ny!==y)&&inside(nx,ny)&&!n.board[idx(nx,ny)]&&!moves.some(m=>m.to===idx(nx,ny)))moves.push({from:i,to:idx(nx,ny),q});}for(const m of moves){n.board[m.to]=m.q;n.board[m.from]=null;delete n.shields[m.from];count++;}ok=count>0;}
  if(!ok)return s;
@@ -273,7 +315,7 @@ function evaluate(s){ensureWinState(s);const win=winnerOf(s);if(win)return win==
  if(inCheck(s,'w'))v-=s.survivalReady.w?120:650;
  if(inCheck(s,'b'))v+=s.survivalReady.b?120:650;
  return v;}
-function withoutGodMove(powers){if(!powers)return powers;const clean=o=>{const c={...(o||{})};for(const k in OWNER_POWERS)delete c[k];return c;};
+function withoutGodMove(powers){if(!powers)return powers;const clean=o=>{const c={...(o||{})};for(const k in OWNER_POWERS)delete c[k];for(const k in ADMIN_POWERS)delete c[k];return c;};
  return ['w','b','r'].some(c=>powers[c]&&typeof powers[c]==='object')?{w:clean(powers.w),b:clean(powers.b),r:clean(powers.r)}:clean(powers);}
 function botMove(s,level,powers){s=normalizeState(clone(s));s.history=[];powers=withoutGodMove(powers);const moves=legal(s,s.turn,powers);if(!moves.length)return null;
  if(s.mode==='ffa3'){const me=s.turn;let scored=moves.map(m=>({m,v:evaluateFor(apply(s,m,powers,true),me)+(level===1?Math.random()*140:level===2?Math.random()*40:0)}));scored.sort((a,b)=>b.v-a.v);return scored[0].m;}const depth=[0,1,2,3,3][level]||1;
@@ -349,8 +391,11 @@ function mergePendingProfile(online,local){if(!local)return online;const out={..
 function normalizedName(name){return String(name||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');}
 function isOwnerProfile(p){return !!p&&(p.role==='owner'||normalizedName(p.name)==='rizz'||normalizedName(p.nameLower)==='rizz');}
 function roleTag(p){return isOwnerProfile(p)?'OWNER':p&&p.role==='admin'?'ADMIN':'';}
-function ensureOwnerProfile(p){if(!p)return p;
- if(isOwnerProfile(p)){p.role='owner';p.title='OWNER';p.powers=p.powers||{};for(const k in OWNER_POWERS)p.powers[k]=1;}
+function ensureOwnerProfile(p){if(!p)return p;p.powers=p.powers||{};
+ if(isOwnerProfile(p)){p.role='owner';p.title='OWNER';for(const k in OWNER_POWERS)p.powers[k]=1;for(const k in ADMIN_POWERS)delete p.powers[k];}
+ else if(p.role==='admin'){for(const k in ADMIN_POWERS)p.powers[k]=1;for(const k in OWNER_POWERS)delete p.powers[k];}
+ else{for(const k in OWNER_POWERS)delete p.powers[k];for(const k in ADMIN_POWERS)delete p.powers[k];}
  return p;}
-const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizeState,suggestUsername,usernameTakenMessage,normalizedName,isOwnerProfile,roleTag,ensureOwnerProfile,xy,idx};
+function isAdminProfile(p){return !!p&&!isOwnerProfile(p)&&p.role==='admin';}
+const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,ADMIN_POWERS,adminPower,adminBlockReason,colorRole,isOwnerColor,isAdminColor,ownerOpponent,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizeState,suggestUsername,usernameTakenMessage,normalizedName,isOwnerProfile,isAdminProfile,roleTag,ensureOwnerProfile,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);
