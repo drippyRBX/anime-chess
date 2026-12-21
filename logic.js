@@ -1,6 +1,11 @@
 (function(root){'use strict';
 const VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
 const POWER_GOAL=100,POWER_POINTS={p:10,n:20,b:20,r:30,q:50,k:0};
+const BOTS=[
+ {level:1,difficulty:'Easy',name:'Milo the Pawn',title:'Easy Bot · Friendly Pawn',rating:800,initial:'M',avatar:'linear-gradient(135deg,#62e884,#1769e8)',banner:'linear-gradient(90deg,#14532d,#62e884)',powers:{k:1}},
+ {level:2,difficulty:'Medium',name:'Ren the Knight',title:'Medium Bot · Flame Knight',rating:1200,initial:'R',avatar:'linear-gradient(135deg,#ffb020,#ff5a3c)',banner:'linear-gradient(90deg,#7c2d12,#ffb020)',powers:{k:1,n:1}},
+ {level:3,difficulty:'Hard',name:'Sakura the Queen',title:'Hard Bot · Fox Queen',rating:1650,initial:'S',avatar:'linear-gradient(135deg,#ff7ac8,#7c3aed)',banner:'linear-gradient(90deg,#831843,#ff7ac8)',powers:{k:1,q:1,b:1}},
+ {level:4,difficulty:'Nightmare',name:'KAIJU',title:'Nightmare Bot · Chess Kaiju',rating:2250,initial:'K',avatar:'linear-gradient(135deg,#111827,#dc2626 55%,#ffc928)',banner:'linear-gradient(90deg,#000,#7f1d1d,#ffc928)',powers:{k:1,q:1,r:1,survival:1}}];
 const POWERS={
  k:{name:'Sun God Shield',desc:'King cannot be captured next turn; attackers are pushed back.',cost:0,cd:6},
  q:{name:'Fox Barrage',desc:'Queen may move again immediately after a capture.',cost:600,cd:5},
@@ -95,5 +100,5 @@ function botMove(s,level,powers){const moves=legal(s,s.turn,powers);if(!moves.le
  let scored=moves.map(m=>({m,v:search(apply(s,m,powers),depth-1,-1e9,1e9)+(level===1?Math.random()*120:level===2?Math.random()*30:0)}));
  scored.sort((a,b)=>s.turn==='w'?b.v-a.v:a.v-b.v);return scored[0].m;}
 function ratingChange(a,b,score){const e=1/(1+Math.pow(10,(b-a)/400));return Math.round(32*(score-e));}
-const api={VAL,POWERS,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,xy,idx};
+const api={VAL,BOTS,POWERS,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);

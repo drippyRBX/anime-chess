@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=2"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=3"></head>
 <body>
-<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v2 KING CAPTURE + POWER VICTORY</small></div>
+<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v3 PLAY VS BOT</small></div>
 
 <div id="login" class="screen hidden"><div class="panel loginCard"><div class="logo small">ANIME<span>CHESS</span></div>
 <div class="profilePreview"><div id="loginBanner"></div><div id="loginPfp"></div><b id="loginName">Player</b><span>Rating 1200</span></div>
@@ -10,18 +10,18 @@
 <div id="app" class="hidden">
 <header><div id="profileCard"></div><div class="title">ANIME CHESS</div><div class="headBtns"><span id="coins"></span><button data-nav="social">CHAT</button><button id="rotateBtn">ROTATE</button><button id="ownerBtn" class="hidden">OWNER</button><button id="adminBtn" class="hidden">ADMIN</button></div></header>
 <main>
-<section id="home" class="view"><div class="hero"><canvas id="heroCanvas" width="900" height="420"></canvas><div class="heroText"><h1>ANIME CHESS</h1><p>Classic pieces. Anime powers. Capture the King — or fill your Power Meter for Power Victory. No checkmate.</p><button class="big gold" data-nav="play">PLAY</button></div></div>
-<div class="menuGrid"><button data-nav="play">PLAY<small>Bot, friends, matchmaking</small></button><button data-nav="powers">POWERS<small>Buy with Chess Coins</small></button><button data-nav="social">SOCIAL<small>Chat and players</small></button><button data-nav="profile">PROFILE<small>Banner, picture, title</small></button></div></section>
+<section id="home" class="view"><div class="hero"><canvas id="heroCanvas" width="900" height="420"></canvas><div class="heroText"><h1>ANIME CHESS</h1><p>Classic pieces. Anime powers. Capture the King — or fill your Power Meter for Power Victory. No checkmate.</p><button class="big gold heroBotBtn" id="homeBotBtn">PLAY VS BOT</button><button class="big blue" data-nav="play">PLAY ONLINE / FRIENDS</button></div></div>
+<section class="botHome card"><div class="botHomeHead"><div><h2>PLAY VS BOT</h2><p>Pick your opponent. No waiting — jump straight into a game.</p></div><button id="homeStartBot" class="big gold">START BOT GAME</button></div><div id="homeBotGrid" class="botGrid"></div></section><div class="menuGrid"><button data-nav="play">PLAY<small>Bot, friends, matchmaking</small></button><button data-nav="powers">POWERS<small>Buy with Chess Coins</small></button><button data-nav="social">SOCIAL<small>Chat and players</small></button><button data-nav="profile">PROFILE<small>Banner, picture, title</small></button></div></section>
 
 <section id="play" class="view hidden"><h2>PLAY</h2><div class="cards">
-<div class="card"><h3>VS BOT</h3><div class="row" id="diffRow"></div><button id="botBtn" class="big gold">START BOT GAME</button></div>
+<div class="card botCardWide"><h3>PLAY VS BOT</h3><p>Choose Easy, Medium, Hard, or Nightmare.</p><div id="diffRow" class="botGrid"></div><button id="botBtn" class="big gold">START BOT GAME</button></div>
 <div class="card"><h3>MATCHMAKING</h3><p>Find a player near your rating.</p><button id="matchBtn" class="big blue">FIND MATCH</button><p id="matchStatus"></p></div>
 <div class="card"><h3>FRIEND LOBBY</h3><button id="createRoomBtn" class="big green">CREATE LOBBY</button><div class="row"><input id="roomCode" placeholder="ROOM CODE" maxlength="5"><button id="joinRoomBtn">JOIN</button></div></div>
 <div class="card"><h3>LOCAL 2 PLAYERS</h3><button id="localBtn" class="big dark">START LOCAL</button></div></div>
 <div id="waiting" class="card hidden"><h3>WAITING ROOM</h3><div id="waitingPlayers"></div><p id="waitingText"></p><button id="copyRoom">COPY CODE</button><button id="cancelWait">CANCEL</button></div></section>
 
 <section id="game" class="view hidden"><div class="gameWrap">
-<div class="side"><div id="oppCard" class="playerCard"></div><div id="powerMeterOpp"></div><div id="capturedByOpp"></div><div id="history"></div><button id="resignBtn">RESIGN</button><button id="drawBtn">DRAW</button><button data-nav="home">MENU</button></div>
+<div class="side"><div id="oppCard" class="playerCard"></div><div id="powerMeterOpp"></div><div id="capturedByOpp"></div><div id="history"></div><button id="rematchBtn" class="big gold hidden">REMATCH BOT</button><button id="changeBotBtn" class="hidden">CHANGE BOT / DIFFICULTY</button><button id="resignBtn">RESIGN</button><button id="drawBtn">DRAW</button><button data-nav="home">MENU</button></div>
 <div class="boardBox"><div class="timerRow"><span id="oppTimer"></span><b id="status"></b><span id="myTimer"></span></div><canvas id="board" width="800" height="800"></canvas><div id="promo" class="hidden"></div></div>
 <div class="side"><div id="myCard" class="playerCard"></div><div id="powerMeterMe"></div><div id="capturedByMe"></div><div id="powerInfo"></div><div id="cooldowns"></div></div>
 </div></section>
@@ -45,5 +45,5 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="logic.js?v=2"></script><script src="game.js?v=2"></script>
+<script src="logic.js?v=3"></script><script src="game.js?v=3"></script>
 </body></html>

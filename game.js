@@ -14,15 +14,15 @@ function save(){localStorage.setItem('animeChessProfile',JSON.stringify(profile)
 function toast(t){const e=$('toast');e.textContent=t;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,2400);}
 function nav(v){document.querySelectorAll('.view').forEach(x=>x.classList.add('hidden'));$(v).classList.remove('hidden');if(v==='social')loadSocial();if(v==='powers')renderPowers();if(v==='profile')renderProfileEdit();window.scrollTo(0,0);}
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>nav(b.dataset.nav));
-function avatarHTML(p,size){return `<div class="avatar" style="${size?`width:${size}px;height:${size}px;`:''}${p.pfp?`background-image:url(${p.pfp})`:''}"></div>`;}
+function avatarHTML(p,size){const bg=p.pfp?`background-image:url(${p.pfp})`:(p.avatar?`background:${p.avatar}`:'');return `<div class="avatar ${p.initial?'botAvatar':''}" style="${size?`width:${size}px;height:${size}px;font-size:${Math.round(size*.42)}px;`:''}${bg}">${p.initial?esc(p.initial):''}</div>`;}
 function renderProfile(){$('coins').textContent=profile.coins+' Chess Coins';
  $('profileCard').innerHTML=`${avatarHTML(profile)}<div><b>${esc(profile.name)}</b><br><small>${esc(profile.title)} · Crown ${profile.rating} ${tier(profile.rating)}</small></div>`;
  $('profileCard').onclick=()=>showProfile(profile);
  $('ownerBtn').classList.toggle('hidden',profile.role!=='owner');$('adminBtn').classList.toggle('hidden',profile.role!=='admin');
  $('myCard').innerHTML=playerCard(profile);$('oppCard').innerHTML=playerCard(oppProfile);
  $('myCard').onclick=()=>showProfile(profile);$('oppCard').onclick=()=>showProfile(oppProfile);}
-function playerCard(p){return `<div class="banner" style="${p.banner?`background-image:url(${p.banner})`:''}"></div><div style="display:flex;gap:9px;align-items:center">${avatarHTML(p)}<div><b>${esc(p.name)}</b><br><small>${esc(p.title||'Challenger')}</small><br><small>Crown ${p.rating||1200} · ${tier(p.rating||1200)}</small></div></div>`;}
-function showProfile(p){$('profilePopupCard').innerHTML=`<div class="banner" style="${p.banner?`background-image:url(${p.banner})`:''}"></div>${avatarHTML(p,92)}<h2>${esc(p.name)} ${p.role==='owner'?'OWNER':p.role==='admin'?'ADMIN':''}</h2><p>${esc(p.title||'Challenger')}</p><p><b>Crown Rating ${p.rating||1200}</b> · ${tier(p.rating||1200)}</p><p>Wins ${p.wins||0} · Losses ${p.losses||0} · Draws ${p.draws||0}</p><button onclick="document.getElementById('profilePopup').classList.add('hidden')">CLOSE</button>`;
+function playerCard(p){return `<div class="banner" style="${p.banner?(p.banner.startsWith('linear-gradient')?`background:${p.banner}`:`background-image:url(${p.banner})`):''}"></div><div style="display:flex;gap:9px;align-items:center">${avatarHTML(p)}<div><b>${esc(p.name)}</b><br><small>${esc(p.title||'Challenger')}</small><br><small>Crown ${p.rating||1200} · ${tier(p.rating||1200)}</small></div></div>`;}
+function showProfile(p){$('profilePopupCard').innerHTML=`<div class="banner" style="${p.banner?(p.banner.startsWith('linear-gradient')?`background:${p.banner}`:`background-image:url(${p.banner})`):''}"></div>${avatarHTML(p,92)}<h2>${esc(p.name)} ${p.role==='owner'?'OWNER':p.role==='admin'?'ADMIN':''}</h2><p>${esc(p.title||'Challenger')}</p><p><b>Crown Rating ${p.rating||1200}</b> · ${tier(p.rating||1200)}</p><p>Wins ${p.wins||0} · Losses ${p.losses||0} · Draws ${p.draws||0}</p><button onclick="document.getElementById('profilePopup').classList.add('hidden')">CLOSE</button>`;
  $('profilePopup').classList.remove('hidden');}
 $('profilePopup').onclick=e=>{if(e.target.id==='profilePopup')e.target.classList.add('hidden');};
 
@@ -92,7 +92,7 @@ function winReasonText(){return state.winReason==='power'?'Power Victory':'King 
 function startGame(m,opp){mode=m;if(opp)oppProfile=opp;state=L.start();
  state.survivalReady[myColor]=!!profile.powers.survival;
  state.survivalReady[myColor==='w'?'b':'w']=mode==='local'?!!profile.powers.survival:!!(oppProfile.powers&&oppProfile.powers.survival);
- selected=-1;legalCache=[];lastMove=null;foresight=null;gameOver=false;timers={w:600,b:600};nav('game');renderProfile();drawBoard();startTimers();}
+ selected=-1;legalCache=[];lastMove=null;foresight=null;gameOver=false;$('rematchBtn').classList.add('hidden');$('changeBotBtn').classList.add('hidden');timers={w:600,b:600};nav('game');renderProfile();drawBoard();startTimers();}
 function startTimers(){clearInterval(timerInt);timerInt=setInterval(()=>{if(gameOver||$('game').classList.contains('hidden'))return;timers[state.turn]--;if(timers[state.turn]<=0)finish(state.turn==='w'?'b':'w','Time out');const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('myTimer').textContent=fmt(timers[myColor]);$('oppTimer').textContent=fmt(timers[myColor==='w'?'b':'w']);},1000);}
 function doMove(m,remote){const piece=state.board[m.from];anim={from:m.from,to:m.to,piece:{...piece},capture:m.capture,start:performance.now()};lastMove=m;
  if(piece.t==='p'&&(m.to<8||m.to>=56)&&!m.promo){showPromo(choice=>{m.promo=choice;completeMove(m,remote);});return;}
@@ -112,16 +112,23 @@ function finish(winner,reason){if(gameOver)return;gameOver=true;let msg=reason;
  if(mode!=='local'){if(winner===myColor){profile.wins++;profile.quest=profile.quest||{wins:0,captures:0,kingCaptures:0};profile.quest.wins++;if(reason==='King captured')profile.quest.kingCaptures=(profile.quest.kingCaptures||0)+1;profile.quest.captures+=state.captured[myColor].length;checkQuestUnlocks();profile.coins+=150;profile.rating+=L.ratingChange(profile.rating,oppProfile.rating||1200,1);msg+=' — YOU WIN +150 Chess Coins';}
   else if(winner){profile.losses++;profile.coins+=35;profile.rating+=L.ratingChange(profile.rating,oppProfile.rating||1200,0);msg+=' — YOU LOSE +35 Chess Coins';}
   else{profile.draws++;profile.coins+=70;msg+=' — DRAW +70 Chess Coins';}save();}
- $('status').textContent=msg;toast(msg);drawBoard();}
+ $('status').textContent=msg;toast(msg);if(mode==='bot'){$('rematchBtn').classList.remove('hidden');$('changeBotBtn').classList.remove('hidden');}drawBoard();}
 $('board').onclick=e=>{if(gameOver||anim)return;if(mode==='bot'&&state.turn!==myColor)return;if(mode==='online'&&state.turn!==myColor)return;
  const r=e.target.getBoundingClientRect();let x=Math.floor((e.clientX-r.left)/r.width*8),y=Math.floor((e.clientY-r.top)/r.height*8);if(myColor==='b'){x=7-x;y=7-y;}const i=y*8+x;
  const m=legalCache.find(m=>m.to===i);if(m)return doMove(m);
  const p=state.board[i];if(p&&p.c===state.turn&&(mode==='local'||p.c===myColor)){selected=i;legalCache=L.legal(state,state.turn,bothPowers()).filter(m=>m.from===i);}else{selected=-1;legalCache=[];}drawBoard();};
 $('resignBtn').onclick=()=>finish(myColor==='w'?'b':'w','Resigned');
 $('drawBtn').onclick=()=>{if(mode==='bot'||mode==='local')finish(null,'Draw agreed');else toast('Draw offer sent');};
-// Play setup
-[1,2,3,4].forEach((d,i)=>{const b=document.createElement('button');b.textContent=['Easy','Medium','Hard','Nightmare'][i];if(d===difficulty)b.classList.add('selected');b.onclick=()=>{difficulty=d;document.querySelectorAll('#diffRow button').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');};$('diffRow').appendChild(b);});
-$('botBtn').onclick=()=>{myColor='w';startGame('bot',{name:'Anime Bot',rating:900+difficulty*250,title:['Easy','Medium','Hard','Nightmare'][difficulty-1]+' Bot',powers:{k:1,q:difficulty>=3?1:0,survival:difficulty>=4?1:0}});};
+// Play setup — prominent bot opponents with names, avatars and Crown Ratings
+function botProfile(bot){return{...bot,role:'bot',wins:0,losses:0,draws:0};}
+function renderBotChoices(){const html=L.BOTS.map(bot=>`<button class="botChoice ${bot.level===difficulty?'selected':''}" data-bot="${bot.level}" aria-pressed="${bot.level===difficulty}">${avatarHTML(botProfile(bot),64)}<span class="botDifficulty">${bot.difficulty.toUpperCase()}</span><b>${esc(bot.name)}</b><small>${esc(bot.title)}</small><strong>Crown Rating ${bot.rating} · ${tier(bot.rating)}</strong></button>`).join('');
+ $('homeBotGrid').innerHTML=html;$('diffRow').innerHTML=html;
+ document.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{difficulty=+b.dataset.bot;renderBotChoices();toast(L.BOTS[difficulty-1].name+' selected — Crown '+L.BOTS[difficulty-1].rating);});}
+function startBotGame(){myColor='w';const bot=L.BOTS[difficulty-1];startGame('bot',botProfile(bot));toast('VS '+bot.name+' · '+bot.difficulty+' · Crown '+bot.rating);}
+renderBotChoices();
+$('botBtn').onclick=startBotGame;$('homeStartBot').onclick=startBotGame;$('homeBotBtn').onclick=startBotGame;
+$('rematchBtn').onclick=startBotGame;
+$('changeBotBtn').onclick=()=>{nav('play');renderBotChoices();};
 $('localBtn').onclick=()=>{myColor='w';startGame('local',{name:'Player 2',rating:1200,title:'Local'});};
 function roomCodeGen(){return Math.random().toString(36).slice(2,7).toUpperCase();}
 async function ensureAnon(){if(!auth)return false;if(!auth.currentUser)await auth.signInAnonymously();uid=auth.currentUser.uid;return true;}
