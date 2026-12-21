@@ -217,7 +217,7 @@ button{min-height:44px}
  .timerRow{gap:5px}#status{font-size:14px}
 }
 
-/* v11 ADMIN POWERS + JUMPSCARE MODE */
+/* v12 OWNER LOCKED TO RIZZ ACCOUNT */
 .adminPowers{display:flex;flex-direction:column;gap:8px;background:#0a1a2a;border:3px solid #00c2ff;border-radius:12px;padding:10px;box-shadow:5px 5px 0 #0a0418}
 .adminPowers b{color:#7dd3fc;font-family:"Arial Black",Arial,sans-serif;letter-spacing:1px;text-align:center}
 .adminPowers p{margin:0;font-size:12px;font-weight:700;color:#d9c8ff}

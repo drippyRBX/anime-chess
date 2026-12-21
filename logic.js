@@ -57,7 +57,7 @@ function start(mode){mode=MODES[mode]?mode:'classic';const b=Array(64).fill(null
   army('w',[['q',59],['k',60],['b',61],['n',62],['r',63]],[52,53,54,55]);
   army('b',[['q',3],['k',4],['b',5],['n',6],['r',7]],[12,13,14,15]);
   army('r',[['r',16],['n',24],['b',32],['q',40],['k',48]],[25,33,41,49]);}
- return{mode,board:b,turn:'w',castling,ep:-1,half:0,full:1,history:[],captured:{w:[],b:[],r:[]},shields:{},cooldowns:{w:{},b:{},r:{}},extraMove:null,shieldKing:null,powerMeter:{w:0,b:0,r:0},survivalReady:{w:null,b:null,r:null},winner:null,winReason:null,infiniteTurn:{w:false,b:false,r:false},freezeEnemy:{w:false,b:false,r:false},timeStop:{w:false,b:false,r:false},jumpscareMode:{w:false,b:false,r:false},jumpscareEvent:null,adminCd:{w:{},b:{},r:{}},adminShieldKing:null,roles:{},eliminated:{},seats:[],activeSeat:0,abilityCd:{w:{},b:{},r:{}},doubleMove:{},reverseDir:1,portals:[]};}
+ return{mode,board:b,turn:'w',castling,ep:-1,half:0,full:1,history:[],captured:{w:[],b:[],r:[]},shields:{},cooldowns:{w:{},b:{},r:{}},extraMove:null,shieldKing:null,powerMeter:{w:0,b:0,r:0},survivalReady:{w:null,b:null,r:null},winner:null,winReason:null,infiniteTurn:{w:false,b:false,r:false},freezeEnemy:{w:false,b:false,r:false},timeStop:{w:false,b:false,r:false},jumpscareMode:{w:false,b:false,r:false},jumpscareEvent:null,adminCd:{w:{},b:{},r:{}},adminShieldKing:null,roles:{},ownerUid:null,eliminated:{},seats:[],activeSeat:0,abilityCd:{w:{},b:{},r:{}},doubleMove:{},reverseDir:1,portals:[]};}
 const xy=i=>[i%8,(i/8)|0], idx=(x,y)=>y*8+x, inside=(x,y)=>x>=0&&x<8&&y>=0&&y<8, opp=c=>c==='w'?'b':'w';
 const COLORS=['w','b','r'];
 function colorsOf(s){return s&&s.mode==='ffa3'?COLORS:['w','b'];}
@@ -84,7 +84,7 @@ function ensureWinState(s){const obj=v=>v&&typeof v==='object'&&!Array.isArray(v
  if(typeof s.winReason!=='string')s.winReason=null;
  for(const k of['infiniteTurn','freezeEnemy','timeStop','jumpscareMode'])s[k]=obj(s[k]);
  s.adminCd=obj(s.adminCd);for(const c of COLORS)s.adminCd[c]=obj(s.adminCd[c]);
- s.roles=obj(s.roles);if(!COLORS.includes(s.adminShieldKing))s.adminShieldKing=null;
+ s.roles=obj(s.roles);if(typeof s.ownerUid!=='string'||!s.ownerUid)s.ownerUid=null;if(!COLORS.includes(s.adminShieldKing))s.adminShieldKing=null;
  if(!s.jumpscareEvent||typeof s.jumpscareEvent!=='object')s.jumpscareEvent=null;
  s.captured=obj(s.captured);s.cooldowns=obj(s.cooldowns);s.abilityCd=obj(s.abilityCd);
  for(const c of COLORS){if(!Array.isArray(s.captured[c]))s.captured[c]=[];
@@ -135,7 +135,10 @@ function attacked(s,sq,by){const[x,y]=xy(sq);
  return false;}
 function kingSq(s,c){return s.board.findIndex(p=>p&&p.t==='k'&&p.c===c);}
 function inCheck(s,c){const k=kingSq(s,c);if(k<0)return false;return colorsOf(s).some(o=>o!==c&&attacked(s,k,o));}
-function colorRole(s,color){if(s.roles&&s.roles[color])return s.roles[color];const seat=(s.seats||[]).find(x=>x&&x.color===color);if(seat)return isOwnerProfile(seat)?'owner':(seat.role||'player');return'player';}
+// state.roles is authoritative ONLY because the game recomputes it from
+// verified identity (applyStateRoles/startGame) on every local/remote state;
+// a seat merely named rizz or claiming role:'owner' never becomes Owner here.
+function colorRole(s,color){if(s.roles&&['owner','admin','player'].includes(s.roles[color]))return s.roles[color];const seat=(s.seats||[]).find(x=>x&&x.color===color);if(seat)return isOwnerProfile(seat,s.ownerUid)?'owner':(seat.role==='admin'?'admin':'player');return'player';}
 function isOwnerColor(s,color){return colorRole(s,color)==='owner';}
 function isAdminColor(s,color){return colorRole(s,color)==='admin';}
 function ownerOpponent(s,color){return colorsOf(s).some(c=>c!==color&&!s.eliminated?.[c]&&isOwnerColor(s,c));}
@@ -234,7 +237,7 @@ function winnerOf(s){ensureWinState(s);if(s.winner)return s.winner;
  if(s.mode==='ffa3'){const alive=aliveColors(s);if(alive.length===1)return alive[0];}
  else{if(kingSq(s,'w')<0)return'b';if(kingSq(s,'b')<0)return'w';}
  for(const c of colorsOf(s))if((s.powerMeter[c]||0)>=POWER_GOAL)return c;return null;}
-function ownerPower(s,action,color,target,value){const n=ensureWinState(clone(s));if(n.winner||!OWNER_POWERS[action])return n;
+function ownerPower(s,action,color,target,value){const n=ensureWinState(clone(s));if(n.winner||!OWNER_POWERS[action]||colorRole(n,color)!=='owner')return s;
  const enemy=color==='w'?'b':'w',enemies=colorsOf(n).filter(c=>c!==color),king=kingSq(n,color);let count=0;
  const log=extra=>n.history.push(Object.assign({ownerPower:action,move:{from:king>=0?king:0,to:target>=0&&target<64?target:(king>=0?king:0)},piece:'k',captured:null},extra||{}));
  if(n.adminShieldKing&&n.adminShieldKing!==color&&ownerOpponent(n,n.adminShieldKing))n.adminShieldKing=null;
@@ -386,16 +389,27 @@ function mergePendingProfile(online,local){if(!local)return online;const out={..
  if(!out.banner&&local.banner)out.banner=local.banner;
  if((!out.title||out.title==='New Challenger')&&local.title)out.title=local.title;
  return out;}
-// Owner identity is name-based as well as role-based, so an older saved profile,
-// a guest named rizz, old chat rows, and leaderboard docs all still show OWNER.
+// Owner identity (v12): ONLY the authenticated rizz@animechess.game account,
+// bound to one Firebase UID on first claim (animeChessMeta/owner). A guest,
+// local account, or profile merely NAMED rizz — or claiming role:'owner' —
+// is never Owner. ownerVerified/ownerUid on a profile are claims that only
+// count when they match the bound UID fetched from Firestore.
+const OWNER_EMAIL='rizz@animechess.game';
 function normalizedName(name){return String(name||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');}
-function isOwnerProfile(p){return !!p&&(p.role==='owner'||normalizedName(p.name)==='rizz'||normalizedName(p.nameLower)==='rizz');}
-function roleTag(p){return isOwnerProfile(p)?'OWNER':p&&p.role==='admin'?'ADMIN':'';}
-function ensureOwnerProfile(p){if(!p)return p;p.powers=p.powers||{};
- if(isOwnerProfile(p)){p.role='owner';p.title='OWNER';for(const k in OWNER_POWERS)p.powers[k]=1;for(const k in ADMIN_POWERS)delete p.powers[k];}
- else if(p.role==='admin'){for(const k in ADMIN_POWERS)p.powers[k]=1;for(const k in OWNER_POWERS)delete p.powers[k];}
- else{for(const k in OWNER_POWERS)delete p.powers[k];for(const k in ADMIN_POWERS)delete p.powers[k];}
+function ownerClaimDecision(authUser,existingOwnerUid){
+ if(!authUser||authUser.isAnonymous||!authUser.uid)return{ok:false,action:'deny',reason:'guest'};
+ if(String(authUser.email||'').trim().toLowerCase()!==OWNER_EMAIL)return{ok:false,action:'deny',reason:'not-owner-account'};
+ if(existingOwnerUid&&existingOwnerUid!==authUser.uid)return{ok:false,action:'deny',reason:'uid-mismatch'};
+ return{ok:true,action:existingOwnerUid?'verified':'claim',ownerUid:authUser.uid};}
+function isOwnerProfile(p,ownerUid){return !!p&&!!ownerUid&&p.ownerVerified===true&&(p.uid===ownerUid||p.ownerUid===ownerUid)&&normalizedName(p.name||p.nameLower)==='rizz';}
+function roleTag(p,ownerUid){return isOwnerProfile(p,ownerUid)?'OWNER':p&&p.role==='admin'?'ADMIN':'';}
+function ensureOwnerProfile(p,ownerUid){if(!p)return p;p.powers=p.powers||{};
+ if(isOwnerProfile(p,ownerUid)){p.role='owner';p.title='OWNER';for(const k in OWNER_POWERS)p.powers[k]=1;for(const k in ADMIN_POWERS)delete p.powers[k];}
+ else{if(p.role==='owner')p.role='player';if(p.title==='OWNER')p.title='Challenger';
+  for(const k in OWNER_POWERS)delete p.powers[k];
+  if(p.role==='admin'){for(const k in ADMIN_POWERS)p.powers[k]=1;}
+  else for(const k in ADMIN_POWERS)delete p.powers[k];}
  return p;}
-function isAdminProfile(p){return !!p&&!isOwnerProfile(p)&&p.role==='admin';}
-const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,ADMIN_POWERS,adminPower,adminBlockReason,colorRole,isOwnerColor,isAdminColor,ownerOpponent,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizeState,suggestUsername,usernameTakenMessage,normalizedName,isOwnerProfile,isAdminProfile,roleTag,ensureOwnerProfile,xy,idx};
+function isAdminProfile(p,ownerUid){return !!p&&!isOwnerProfile(p,ownerUid)&&p.role==='admin';}
+const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,ADMIN_POWERS,adminPower,adminBlockReason,colorRole,isOwnerColor,isAdminColor,ownerOpponent,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizeState,suggestUsername,usernameTakenMessage,normalizedName,OWNER_EMAIL,ownerClaimDecision,isOwnerProfile,isAdminProfile,roleTag,ensureOwnerProfile,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);
