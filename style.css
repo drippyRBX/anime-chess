@@ -197,3 +197,22 @@ nav button:active{transform:none;background:#ffc928;color:#2a1800}
 @media(max-width:640px){.modeRow{grid-template-columns:1fr}.abilityGrid{grid-template-columns:1fr 1fr}}
 
 .showPass{display:flex;gap:8px;align-items:center;font-weight:800;color:#fff8e7;font-size:14px}.showPass input{width:auto}.loginHint{margin:0;font-size:13px;line-height:1.45;color:#d9c8ff;font-weight:700}
+
+/* v10 bug-fix polish: board first on phones, no overflow, bigger tap targets */
+html,body{overflow-x:hidden}
+button{min-height:44px}
+#board{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+@media(max-width:900px){
+ .gameWrap{display:flex;flex-direction:column}
+ .boardBox{order:-1;width:100%}
+ .side{width:100%}
+ header{flex-wrap:wrap}
+ .headBtns{flex-wrap:wrap;justify-content:flex-end}
+ #history{max-height:90px}
+}
+@media(max-width:430px){
+ #coins{font-size:12px}
+ .headBtns button{font-size:12px;padding:8px 7px}
+ .seatChip{font-size:13px}
+ .timerRow{gap:5px}#status{font-size:14px}
+}
