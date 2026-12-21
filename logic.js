@@ -100,5 +100,20 @@ function botMove(s,level,powers){const moves=legal(s,s.turn,powers);if(!moves.le
  let scored=moves.map(m=>({m,v:search(apply(s,m,powers),depth-1,-1e9,1e9)+(level===1?Math.random()*120:level===2?Math.random()*30:0)}));
  scored.sort((a,b)=>s.turn==='w'?b.v-a.v:a.v-b.v);return scored[0].m;}
 function ratingChange(a,b,score){const e=1/(1+Math.pow(10,(b-a)/400));return Math.round(32*(score-e));}
-const api={VAL,BOTS,POWERS,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,xy,idx};
+// Accounts live in a shared Firebase project, so namespace synthetic emails to this game
+// (rizz@animechess.game can never collide with rizz in Anime Pixel Dungeon etc.).
+function authEmail(name){return String(name||'').trim().toLowerCase().replace(/[^a-z0-9._-]/g,'')+'@animechess.game';}
+function friendlyAuthError(code){
+ const map={'auth/email-already-in-use':'That username is already registered. Tap LOG IN with your password.',
+ 'auth/user-not-found':'No account with that username yet. Tap CREATE ACCOUNT to make one.',
+ 'auth/wrong-password':'Wrong password for that username. Try again.',
+ 'auth/invalid-credential':'Wrong username or password. If you never made an account, tap CREATE ACCOUNT.',
+ 'auth/invalid-login-credentials':'Wrong username or password. If you never made an account, tap CREATE ACCOUNT.',
+ 'auth/weak-password':'Password is too weak — use at least 6 characters.',
+ 'auth/invalid-email':'That username has characters we cannot use. Letters and numbers work best.',
+ 'auth/too-many-requests':'Too many tries. Wait a minute, then try again.',
+ 'auth/network-request-failed':'No connection. Check your internet and try again.',
+ 'auth/operation-not-allowed':'Accounts are not enabled right now. Play as guest for now.'};
+ return map[code]||'Something went wrong signing in. Try again, or play as guest.';}
+const api={VAL,BOTS,POWERS,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,friendlyAuthError,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);

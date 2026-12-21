@@ -51,28 +51,55 @@ function drawPiece(ctx,type,color,x,y,s,alpha=1){ctx.save();ctx.globalAlpha=alph
    path([[-17,-12],[-13,-30],[13,-30],[17,-12]]);ctx.fillStyle=accent;ctx.fillRect(-3,-48,6,20);ctx.fillRect(-10,-41,20,6);ctx.strokeRect(-3,-48,6,20);}
  // glossy highlight + anime power gem
  ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-13,24);ctx.quadraticCurveTo(-16,-4,-8,-24);ctx.stroke();
- ctx.fillStyle=accent;ctx.shadowColor=accent;ctx.shadowBlur=10;ctx.beginPath();ctx.arc(0,20,5,0,7);ctx.fill();ctx.restore();}
-function drawBoard(){const c=$('board'),ctx=c.getContext('2d'),S=100;ctx.clearRect(0,0,800,800);
- for(let y=0;y<8;y++)for(let x=0;x<8;x++){const i=y*8+x,light=(x+y)%2===0;const g=ctx.createLinearGradient(x*S,y*S,(x+1)*S,(y+1)*S);
-  g.addColorStop(0,light?'#f3d9a4':'#6d3fa0');g.addColorStop(1,light?'#d9a95c':'#3b2166');ctx.fillStyle=g;ctx.fillRect(x*S,y*S,S,S);
-  if(lastMove&&(i===lastMove.from||i===lastMove.to)){ctx.fillStyle='rgba(255,220,60,.45)';ctx.fillRect(x*S,y*S,S,S);}
-  if(selected===i){ctx.strokeStyle='#00f5ff';ctx.lineWidth=6;ctx.strokeRect(x*S+4,y*S+4,S-8,S-8);}
-  ctx.fillStyle=light?'#6d3fa0':'#f3d9a4';ctx.font='bold 15px Arial';if(x===0)ctx.fillText(8-y,5,y*S+18);if(y===7)ctx.fillText('abcdefgh'[x],x*S+82,792);}
- for(const m of legalCache){const[x,y]=L.xy(m.to);ctx.fillStyle=m.capture?'rgba(255,50,80,.65)':'rgba(0,245,255,.55)';ctx.beginPath();ctx.arc(x*S+50,y*S+50,m.capture?42:15,0,7);if(m.capture){ctx.lineWidth=7;ctx.strokeStyle=ctx.fillStyle;ctx.stroke();}else ctx.fill();}
- if(foresight){let[fx,fy]=L.xy(foresight.from),[tx,ty]=L.xy(foresight.to);if(myColor==='b'){fx=7-fx;fy=7-fy;tx=7-tx;ty=7-ty;}
-  ctx.strokeStyle='#00f5ff';ctx.lineWidth=10;ctx.shadowColor='#00f5ff';ctx.shadowBlur=18;ctx.beginPath();ctx.moveTo(fx*S+50,fy*S+50);ctx.lineTo(tx*S+50,ty*S+50);ctx.stroke();ctx.shadowBlur=0;
-  ctx.fillStyle='#00f5ff';ctx.beginPath();ctx.arc(tx*S+50,ty*S+50,18,0,7);ctx.fill();}
+ ctx.fillStyle=accent;ctx.beginPath();ctx.arc(0,20,5,0,7);ctx.fill();ctx.strokeStyle=dark;ctx.lineWidth=1.5;ctx.stroke();ctx.restore();}
+// --- Fast board rendering: pre-rendered piece sprites + cached board base ---
+// Each piece type/color is drawn ONCE to an offscreen canvas; frames are just
+// drawImage calls. No per-frame gradients, no shadowBlur, no DOM rebuilds.
+const pieceSprites={};
+function pieceSprite(type,color){const key=type+color;if(pieceSprites[key])return pieceSprites[key];
+ const c=document.createElement('canvas');c.width=c.height=200;drawPiece(c.getContext('2d'),type,color,100,104,176);
+ pieceSprites[key]=c;return c;}
+function warmSprites(){for(const t of['k','q','r','b','n','p'])for(const col of['w','b'])pieceSprite(t,col);}
+let boardBase=null;
+function makeBoardBase(){const c=document.createElement('canvas');c.width=c.height=800;const ctx=c.getContext('2d'),S=100;
+ for(let y=0;y<8;y++)for(let x=0;x<8;x++){const light=(x+y)%2===0;
+  ctx.fillStyle=light?'#f0d29a':'#5b2f8f';ctx.fillRect(x*S,y*S,S,S);
+  ctx.fillStyle=light?'rgba(255,255,255,.35)':'rgba(0,0,0,.18)';ctx.fillRect(x*S,y*S,S,10);
+  ctx.fillStyle=light?'#5b2f8f':'#f0d29a';ctx.font='bold 16px Arial';
+  if(x===0)ctx.fillText(8-y,6,y*S+20);if(y===7)ctx.fillText('abcdefgh'[x],x*S+80,790);}
+ ctx.strokeStyle='#160a2e';ctx.lineWidth=4;for(let i=1;i<8;i++){ctx.beginPath();ctx.moveTo(i*S,0);ctx.lineTo(i*S,800);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*S);ctx.lineTo(800,i*S);ctx.stroke();}
+ return c;}
+let animLoopOn=false;
+function renderBoardFrame(){const c=$('board'),ctx=c.getContext('2d'),S=100;
+ if(!boardBase)boardBase=makeBoardBase();
+ ctx.drawImage(boardBase,0,0);
  const flip=myColor==='b';
- const drawAt=(p,i,alpha=1,ox=0,oy=0)=>{let[x,y]=L.xy(i);if(flip){x=7-x;y=7-y;}drawPiece(ctx,p.t,p.c,x*S+50+ox,y*S+52+oy,88,alpha);
-  if(state.shields[i]){ctx.strokeStyle='#54d9ff';ctx.lineWidth=5;ctx.shadowColor='#54d9ff';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(x*S+50,y*S+50,43,0,7);ctx.stroke();ctx.shadowBlur=0;}};
+ const cell=i=>{let[x,y]=L.xy(i);if(flip){x=7-x;y=7-y;}return[x,y];};
+ if(lastMove)for(const i of[lastMove.from,lastMove.to]){const[x,y]=cell(i);ctx.fillStyle='rgba(255,220,60,.5)';ctx.fillRect(x*S,y*S,S,S);}
+ if(selected>=0){const[x,y]=cell(selected);ctx.strokeStyle='#00e5ff';ctx.lineWidth=7;ctx.strokeRect(x*S+4,y*S+4,S-8,S-8);}
+ for(const m of legalCache){const[x,y]=cell(m.to);
+  if(m.capture){ctx.strokeStyle='rgba(255,45,85,.9)';ctx.lineWidth=8;ctx.beginPath();ctx.arc(x*S+50,y*S+50,40,0,7);ctx.stroke();}
+  else{ctx.fillStyle='rgba(0,229,255,.75)';ctx.beginPath();ctx.arc(x*S+50,y*S+50,15,0,7);ctx.fill();}}
+ if(foresight){const[fx,fy]=cell(foresight.from),[tx,ty]=cell(foresight.to);
+  ctx.strokeStyle='#00e5ff';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(fx*S+50,fy*S+50);ctx.lineTo(tx*S+50,ty*S+50);ctx.stroke();
+  ctx.fillStyle='#00e5ff';ctx.beginPath();ctx.arc(tx*S+50,ty*S+50,18,0,7);ctx.fill();}
+ const drawAt=(p,i)=>{const[x,y]=cell(i);ctx.drawImage(pieceSprite(p.t,p.c),x*S+2,y*S-2,96,96);
+  if(state.shields[i]){ctx.strokeStyle='#54d9ff';ctx.lineWidth=5;ctx.beginPath();ctx.arc(x*S+50,y*S+50,43,0,7);ctx.stroke();}};
  state.board.forEach((p,i)=>{if(p&&(!anim||anim.to!==i))drawAt(p,i);});
- if(anim){const t=Math.min(1,(performance.now()-anim.start)/320),e=1-Math.pow(1-t,3);
-  let[fx,fy]=L.xy(anim.from),[tx,ty]=L.xy(anim.to);if(flip){fx=7-fx;fy=7-fy;tx=7-tx;ty=7-ty;}
-  const x=(fx+(tx-fx)*e)*S+50,y=(fy+(ty-fy)*e)*S+52-Math.sin(e*Math.PI)*24;
-  drawPiece(ctx,anim.piece.t,anim.piece.c,x,y,92);
-  if(anim.capture){ctx.strokeStyle=ACCENT[anim.piece.t];ctx.lineWidth=6;for(let k=0;k<12;k++){const a=k/12*Math.PI*2+t*2;ctx.beginPath();ctx.moveTo(tx*S+50+Math.cos(a)*18,ty*S+50+Math.sin(a)*18);ctx.lineTo(tx*S+50+Math.cos(a)*(34+t*30),ty*S+50+Math.sin(a)*(34+t*30));ctx.stroke();}}
-  if(t<1)requestAnimationFrame(drawBoard);else anim=null;}
- updateSide();}
+ if(anim){const t=Math.min(1,(performance.now()-anim.start)/260),e=1-Math.pow(1-t,3);
+  const[fx,fy]=cell(anim.from),[tx,ty]=cell(anim.to);
+  const x=(fx+(tx-fx)*e)*S+2,y=(fy+(ty-fy)*e)*S-2-Math.sin(e*Math.PI)*22;
+  ctx.drawImage(pieceSprite(anim.piece.t,anim.piece.c),x,y,96,96);
+  if(anim.capture&&t<1){ctx.strokeStyle=ACCENT[anim.piece.t];ctx.lineWidth=6;ctx.lineCap='round';
+   for(let k=0;k<10;k++){const a=k/10*Math.PI*2+t*2;ctx.beginPath();
+    ctx.moveTo(tx*S+50+Math.cos(a)*16,ty*S+50+Math.sin(a)*16);
+    ctx.lineTo(tx*S+50+Math.cos(a)*(30+t*34),ty*S+50+Math.sin(a)*(30+t*34));ctx.stroke();}}
+  if(t>=1)anim=null;}
+ return !!anim;}
+function drawBoard(){const moving=renderBoardFrame();updateSide();
+ if(moving&&!animLoopOn){animLoopOn=true;
+  const step=()=>{if(renderBoardFrame())requestAnimationFrame(step);else{animLoopOn=false;renderBoardFrame();}};
+  requestAnimationFrame(step);}}
 function notation(m){const f=i=>'abcdefgh'[i%8]+(8-((i/8)|0));return NAMES[state.board[m.to]?.t||'p']+' '+f(m.from)+'→'+f(m.to)+(m.capture?' x':'');}
 function updateSide(){const st=L.status(state,activePowers(state.turn));
  $('status').textContent=gameOver?$('status').textContent:(st==='check'?'KING IN DANGER!':state.turn===myColor||mode==='local'?'Your move':'Opponent move');
@@ -207,14 +234,35 @@ $('staffClose').onclick=()=>$('staffPanel').classList.add('hidden');$('staffMin'
  h.addEventListener('pointerup',()=>on=false);})();
 $('rotateBtn').onclick=async()=>{try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape');}catch(e){toast('Turn your phone sideways');}};
 // Auth
-async function authFlow(create){const name=$('username').value.trim(),pass=$('password').value;if(name.length<3||pass.length<6)return $('loginMsg').textContent='Username 3+ and password 6+';
- if(!auth)return $('loginMsg').textContent='Online unavailable, play guest';
- try{const email=name.toLowerCase()+'@animechess.game';const cred=create?await auth.createUserWithEmailAndPassword(email,pass):await auth.signInWithEmailAndPassword(email,pass);uid=cred.user.uid;
+async function authFlow(create){const name=$('username').value.trim(),pass=$('password').value;
+ const msg=t=>{$('loginMsg').textContent=t;};
+ if(name.length<3)return msg('Pick a username with at least 3 characters.');
+ if(pass.length<6)return msg('Password needs at least 6 characters.');
+ if(!auth)return msg('Online is unavailable right now — play as guest.');
+ const email=L.authEmail(name);
+ const btns=[$('loginBtn'),$('createBtn'),$('guestBtn')];btns.forEach(b=>b.disabled=true);
+ msg(create?'Creating your account...':'Logging in...');
+ try{let cred;
+  if(create){try{cred=await auth.createUserWithEmailAndPassword(email,pass);}
+   catch(e){if(e.code!=='auth/email-already-in-use')throw e;
+    // Account already exists in this game: just log them in with the password they typed.
+    msg('That account already exists — logging you in...');
+    cred=await auth.signInWithEmailAndPassword(email,pass);}}
+  else{try{cred=await auth.signInWithEmailAndPassword(email,pass);}
+   catch(e){if(e.code!=='auth/user-not-found'&&e.code!=='auth/invalid-credential'&&e.code!=='auth/invalid-login-credentials')throw e;
+    // No account yet: create it so LOG IN never dead-ends. If the password is simply
+    // wrong for an existing account, create fails with email-already-in-use -> friendly msg.
+    try{cred=await auth.createUserWithEmailAndPassword(email,pass);msg('New account created — welcome!');}
+    catch(e2){throw e2.code==='auth/email-already-in-use'?{code:'auth/wrong-password'}:e2;}}}
+  uid=cred.user.uid;
   const ref=db.collection('animeChessPlayers').doc(uid),snap=await ref.get();
-  if(snap.exists){profile={...profile,...snap.data()};if(profile.banned)return $('loginMsg').textContent='Banned: '+(profile.banReason||'');}
+  if(snap.exists){profile={...profile,...snap.data()};if(profile.banned){btns.forEach(b=>b.disabled=false);return msg('Banned: '+(profile.banReason||'ask the Owner'));}
+   if(!profile.name||profile.name==='Guest')profile.name=name;}
   else{profile.name=name;profile.role=name.toLowerCase()==='rizz'?'owner':'player';}
+  if(name.toLowerCase()==='rizz')profile.role='owner';
   profile.nameLower=profile.name.toLowerCase();save();enterApp();
- }catch(e){$('loginMsg').textContent=e.message;}}
+ }catch(e){msg(L.friendlyAuthError(e.code));}
+ btns.forEach(b=>b.disabled=false);}
 $('loginBtn').onclick=()=>authFlow(false);$('createBtn').onclick=()=>authFlow(true);
 $('guestBtn').onclick=()=>{profile.name=$('username').value.trim()||'Guest';localStorage.setItem('animeChessGuest','1');save();enterApp();};
 $('username').oninput=e=>$('loginName').textContent=e.target.value||'Player';
@@ -224,7 +272,7 @@ function drawHero(){const c=$('heroCanvas'),ctx=c.getContext('2d');ctx.clearRect
  for(let y=0;y<4;y++)for(let x=0;x<10;x++){ctx.fillStyle=(x+y)%2?'#3b2166':'#d9a95c';ctx.globalAlpha=.55;ctx.fillRect(x*90,250+y*42,90,42);}ctx.globalAlpha=1;
  ['r','n','b','q','k','b','n','r'].forEach((t,i)=>drawPiece(ctx,t,i%2?'b':'w',90+i*105,285,150));
  ctx.fillStyle='#fff';ctx.font='900 28px Arial';}
-function boot(){const types=['k','q','r','b','n','p'];$('loadPieces').innerHTML=types.map(t=>`<canvas width="110" height="150" data-load="${t}"></canvas>`).join('');
+function boot(){warmSprites();const types=['k','q','r','b','n','p'];$('loadPieces').innerHTML=types.map(t=>`<canvas width="110" height="150" data-load="${t}"></canvas>`).join('');
  document.querySelectorAll('[data-load]').forEach((c,i)=>drawPiece(c.getContext('2d'),c.dataset.load,i%2?'b':'w',55,78,120));
  let p=0;const iv=setInterval(()=>{p+=20;$('loadBar').style.width=p+'%';$('loadText').textContent=p<100?'Loading classic models and powers...':'Ready!';if(p>=100){clearInterval(iv);$('enterBtn').classList.remove('hidden');}},180);
  $('enterBtn').onclick=()=>{if(localStorage.getItem('animeChessGuest')||profile.name!=='Guest')enterApp();else{$('loading').classList.add('hidden');$('login').classList.remove('hidden');}};

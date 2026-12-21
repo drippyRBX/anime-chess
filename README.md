@@ -1,4 +1,4 @@
-v3 PLAY VS BOT update.
+v4 update: login fixed (namespaced @animechess.game emails, CREATE auto-logs-in if the account already exists, LOG IN creates the account if none exists, friendly errors instead of raw Firebase text); classic anime UI (bold borders, hard shadows, flat vibrant color, no glass/blur); fast piece movement (pre-rendered piece sprites + cached board, animation frames are drawImage only, side panels update once per move not per frame); portrait spacing polish.
 # ANIME CHESS
 
 Classic chess piece shapes as glossy 3D-looking canvas models (gold/white vs dark purple, pedestals, bevels, highlights, power gems) — no emojis, no anime characters on pieces. Anime powers per piece.
@@ -33,7 +33,7 @@ match /animeChessChat/{id} {
 Tighten player updates to self-or-staff after Owner claim.
 
 ## Deploy
-Upload index.html, game.js, logic.js, style.css, README.md to GitHub Pages. Publish rules above. Fresh ?v=3 link. Register as **rizz** first for Owner.
+Upload index.html, game.js, logic.js, style.css, README.md to GitHub Pages. Publish rules above. Fresh ?v=4 link. Register as **rizz** first for Owner.
 
 ## Test
 `node test/game.test.mjs`

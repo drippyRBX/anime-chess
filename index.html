@@ -1,10 +1,10 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=3"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=4"></head>
 <body>
-<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v3 PLAY VS BOT</small></div>
+<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v4 FIXED LOGIN + FAST PIECES</small></div>
 
 <div id="login" class="screen hidden"><div class="panel loginCard"><div class="logo small">ANIME<span>CHESS</span></div>
-<div class="profilePreview"><div id="loginBanner"></div><div id="loginPfp"></div><b id="loginName">Player</b><span>Rating 1200</span></div>
-<input id="username" placeholder="Username" maxlength="20"><input id="password" type="password" placeholder="Password">
+<div class="profilePreview"><div id="loginBanner"></div><div id="loginPfp"></div><b id="loginName">Player</b><span class="loginRating">Crown Rating 1200</span></div>
+<input id="username" placeholder="Username" maxlength="20" autocomplete="username" autocapitalize="none"><input id="password" type="password" placeholder="Password" autocomplete="current-password">
 <button id="loginBtn" class="big gold">LOG IN</button><button id="createBtn" class="big blue">CREATE ACCOUNT</button><button id="guestBtn" class="big dark">PLAY AS GUEST</button><p id="loginMsg"></p></div></div>
 
 <div id="app" class="hidden">
@@ -45,5 +45,5 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="logic.js?v=3"></script><script src="game.js?v=3"></script>
+<script src="logic.js?v=4"></script><script src="game.js?v=4"></script>
 </body></html>
