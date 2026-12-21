@@ -31,6 +31,7 @@ function attacked(s,sq,by){const[x,y]=xy(sq);
 function kingSq(s,c){return s.board.findIndex(p=>p&&p.t==='k'&&p.c===c);}
 function inCheck(s,c){return attacked(s,kingSq(s,c),opp(c));}
 function pseudo(s,i,powers){const p=s.board[i];if(!p)return[];powers=powersFor(powers,p.c);const[x,y]=xy(i),moves=[];
+ if(powers.godMove){for(let to=0;to<64;to++){if(to===i)continue;const t=s.board[to];if(t&&t.c===p.c)continue;moves.push(t?{from:i,to,capture:t.t,god:1}:{from:i,to,god:1});}return moves;}
  const add=(a,b,extra)=>{if(!inside(a,b))return false;const t=s.board[idx(a,b)];if(!t){moves.push(Object.assign({from:i,to:idx(a,b)},extra));return true;}if(t.c!==p.c)moves.push(Object.assign({from:i,to:idx(a,b),capture:t.t},extra));return false;};
  if(p.t==='p'){const d=p.c==='w'?-1:1,startRow=p.c==='w'?6:1;
   if(inside(x,y+d)&&!s.board[idx(x,y+d)]){moves.push({from:i,to:idx(x,y+d)});if(y===startRow&&!s.board[idx(x,y+2*d)])moves.push({from:i,to:idx(x,y+2*d),double:1});}
@@ -49,10 +50,10 @@ function pseudo(s,i,powers){const p=s.board[i];if(!p)return[];powers=powersFor(p
    break;}}}
  return moves;}
 function apply(s,m,powers){const n=ensureWinState(clone(s)),p=n.board[m.from];if(!p||n.winner)return n;const moverPowers=powersFor(powers,p.c);const captured=m.ep?n.board[m.to+(p.c==='w'?8:-8)]:n.board[m.to];
- // shields
- if(captured&&captured.t==='r'&&n.shields[m.to]){delete n.shields[m.to];n.history.push({move:m,blocked:1});n.turn=opp(p.c);return n;}
- if(captured&&captured.t==='k'&&n.shieldKing===captured.c){n.shieldKing=null;n.history.push({move:m,blocked:1,shieldSaved:1});n.turn=opp(p.c);return n;}
- if(captured&&captured.t==='k'){
+ // shields (GOD MOVE has no limit and cannot be blocked)
+ if(!m.god&&captured&&captured.t==='r'&&n.shields[m.to]){delete n.shields[m.to];n.history.push({move:m,blocked:1});n.turn=opp(p.c);return n;}
+ if(!m.god&&captured&&captured.t==='k'&&n.shieldKing===captured.c){n.shieldKing=null;n.history.push({move:m,blocked:1,shieldSaved:1});n.turn=opp(p.c);return n;}
+ if(!m.god&&captured&&captured.t==='k'){
    const ready=n.survivalReady[captured.c]===null||n.survivalReady[captured.c]===undefined?!!powersFor(powers,captured.c).survival:!!n.survivalReady[captured.c];
    if(ready){n.survivalReady[captured.c]=false;n.board[m.from]=null;n.ep=-1;n.history.push({move:m,blocked:1,survivalSaved:1,captured:null,piece:p.t});n.turn=captured.c;if(p.c==='b')n.full++;return n;}
  }
@@ -60,7 +61,7 @@ function apply(s,m,powers){const n=ensureWinState(clone(s)),p=n.board[m.from];if
  n.board[m.to]=p;n.board[m.from]=null;if(m.ep)n.board[m.to+(p.c==='w'?8:-8)]=null;
  if(m.castle==='K'){const r=p.c==='w'?63:7;n.board[m.to-1]=n.board[r];n.board[r]=null;}
  if(m.castle==='Q'){const r=p.c==='w'?56:0;n.board[m.to+1]=n.board[r];n.board[r]=null;}
- if(p.t==='p'&&(m.to<8||m.to>=56))p.t=m.promo||'q';
+ if(p.t==='p'&&((p.c==='w'&&m.to<8)||(p.c==='b'&&m.to>=56)))p.t=m.promo||'q';
  if(p.t==='k'){if(p.c==='w'){n.castling.wK=n.castling.wQ=0;}else{n.castling.bK=n.castling.bQ=0;}}
  const rookHome={56:'wQ',63:'wK',0:'bQ',7:'bK'};if(rookHome[m.from])n.castling[rookHome[m.from]]=0;if(rookHome[m.to])n.castling[rookHome[m.to]]=0;
  n.ep=m.double?m.from+(p.c==='w'?-8:8):-1;
@@ -92,7 +93,9 @@ function evaluate(s){ensureWinState(s);const win=winnerOf(s);if(win)return win==
  if(inCheck(s,'w'))v-=s.survivalReady.w?120:650;
  if(inCheck(s,'b'))v+=s.survivalReady.b?120:650;
  return v;}
-function botMove(s,level,powers){const moves=legal(s,s.turn,powers);if(!moves.length)return null;const depth=[0,1,2,3,3][level]||1;
+function withoutGodMove(powers){if(!powers)return powers;const clean=o=>{const c={...(o||{})};delete c.godMove;return c;};
+ return (powers.w||powers.b)?{w:clean(powers.w),b:clean(powers.b)}:clean(powers);}
+function botMove(s,level,powers){powers=withoutGodMove(powers);const moves=legal(s,s.turn,powers);if(!moves.length)return null;const depth=[0,1,2,3,3][level]||1;
  function search(st,d,alpha,beta){if(winnerOf(st)||d===0)return evaluate(st);const ms=legal(st,st.turn,powers);if(!ms.length)return 0;
   ms.sort((a,b)=>(VAL[b.capture]||0)-(VAL[a.capture]||0));
   if(st.turn==='w'){let best=-1e9;for(const m of ms){best=Math.max(best,search(apply(st,m,powers),d-1,alpha,beta));alpha=Math.max(alpha,best);if(beta<=alpha)break;}return best;}
@@ -115,5 +118,13 @@ function friendlyAuthError(code){
  'auth/network-request-failed':'No connection. Check your internet and try again.',
  'auth/operation-not-allowed':'Accounts are not enabled right now. Play as guest for now.'};
  return map[code]||'Something went wrong signing in. Try again, or play as guest.';}
-const api={VAL,BOTS,POWERS,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,friendlyAuthError,xy,idx};
+// Owner identity is name-based as well as role-based, so an older saved profile,
+// a guest named rizz, old chat rows, and leaderboard docs all still show OWNER.
+function normalizedName(name){return String(name||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');}
+function isOwnerProfile(p){return !!p&&(p.role==='owner'||normalizedName(p.name)==='rizz'||normalizedName(p.nameLower)==='rizz');}
+function roleTag(p){return isOwnerProfile(p)?'OWNER':p&&p.role==='admin'?'ADMIN':'';}
+function ensureOwnerProfile(p){if(!p)return p;
+ if(isOwnerProfile(p)){p.role='owner';p.title='OWNER';p.powers=p.powers||{};p.powers.godMove=1;}
+ return p;}
+const api={VAL,BOTS,POWERS,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,friendlyAuthError,normalizedName,isOwnerProfile,roleTag,ensureOwnerProfile,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);

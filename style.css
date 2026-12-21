@@ -1,4 +1,4 @@
-/* ANIME CHESS v4 — classic anime game style: bold borders, hard shadows, flat vibrant color. No glass/blur. */
+/* ANIME CHESS v5 — classic anime game style: bold borders, hard shadows, flat vibrant color. No glass/blur. */
 *{box-sizing:border-box}
 body{margin:0;font-family:Verdana,Geneva,system-ui,Arial,sans-serif;color:#fff;min-height:100vh;
  background:#170b33;
@@ -139,4 +139,26 @@ nav button:active{transform:none;background:#ffc928;color:#2a1800}
  main{padding-top:6px}header{padding:5px 10px}
  .hero canvas{max-height:58vh;object-fit:cover}
  .screen{justify-content:flex-start;overflow-y:auto}
+}
+
+/* v5 OWNER identity + GOD MOVE */
+.roleTag{display:inline-block;vertical-align:middle;margin-left:7px;padding:3px 8px;border:2px solid #0a0418;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:1px;line-height:1.2;text-transform:uppercase}
+.ownerTag{background:#ffc928;color:#2a1800;box-shadow:2px 2px 0 #0a0418}
+.adminTag{background:#1e9be0;color:#fff;box-shadow:2px 2px 0 #0a0418}
+.ownerName{color:#ffd94d}
+.loginTitle{display:block;margin-top:5px;color:#ffd94d;font-family:"Arial Black",Arial,sans-serif;letter-spacing:2px}
+#loginOwnerTag{margin:7px auto 0}
+.ownerHeaderBtn{background:#ffc928;color:#2a1800}
+.ownerFloatBtn{position:fixed;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:35;background:#ffc928;color:#2a1800;border-radius:999px;padding:13px 17px;box-shadow:5px 5px 0 #0a0418;touch-action:none;user-select:none;-webkit-user-select:none}
+.ownerFloatBtn:active{transform:none;box-shadow:5px 5px 0 #0a0418}
+.godMoveBtn{width:100%;background:#2c1e5e;color:#ffd94d;border-color:#ffc928;font-size:17px;padding:15px 12px}
+.godMoveBtn.on{background:#ffc928;color:#2a1800;box-shadow:0 5px 0 #7c1d9e,0 0 18px rgba(255,201,40,.75)}
+.godMoveCard{border-color:#ffc928!important;background:linear-gradient(180deg,#4a2500,#241254)}
+.godMoveCard h3{color:#ffd94d}
+.chatMsg .roleTag{margin:0 6px 0 0}
+.playerRow .roleTag{margin-left:6px}
+@media(max-width:640px){
+ #rotateBtn{display:none}
+ .ownerHeaderBtn{font-size:12px;padding:9px 8px}
+ .ownerFloatBtn{bottom:calc(76px + env(safe-area-inset-bottom));padding:12px 15px}
 }

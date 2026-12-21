@@ -1,14 +1,14 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=4"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=5"></head>
 <body>
-<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v4 FIXED LOGIN + FAST PIECES</small></div>
+<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v5 OWNER + GOD MOVE</small></div>
 
 <div id="login" class="screen hidden"><div class="panel loginCard"><div class="logo small">ANIME<span>CHESS</span></div>
-<div class="profilePreview"><div id="loginBanner"></div><div id="loginPfp"></div><b id="loginName">Player</b><span class="loginRating">Crown Rating 1200</span></div>
+<div class="profilePreview"><div id="loginBanner"></div><div id="loginPfp"></div><b id="loginName">Player</b><span id="loginOwnerTag" class="roleTag ownerTag hidden">OWNER</span><span id="loginTitle" class="loginTitle hidden">OWNER</span><span class="loginRating">Crown Rating 1200</span></div>
 <input id="username" placeholder="Username" maxlength="20" autocomplete="username" autocapitalize="none"><input id="password" type="password" placeholder="Password" autocomplete="current-password">
 <button id="loginBtn" class="big gold">LOG IN</button><button id="createBtn" class="big blue">CREATE ACCOUNT</button><button id="guestBtn" class="big dark">PLAY AS GUEST</button><p id="loginMsg"></p></div></div>
 
 <div id="app" class="hidden">
-<header><div id="profileCard"></div><div class="title">ANIME CHESS</div><div class="headBtns"><span id="coins"></span><button data-nav="social">CHAT</button><button id="rotateBtn">ROTATE</button><button id="ownerBtn" class="hidden">OWNER</button><button id="adminBtn" class="hidden">ADMIN</button></div></header>
+<header><div id="profileCard"></div><div class="title">ANIME CHESS</div><div class="headBtns"><span id="coins"></span><button data-nav="social">CHAT</button><button id="rotateBtn">ROTATE</button><button id="ownerBtn" class="ownerHeaderBtn hidden">OWNER PANEL</button><button id="adminBtn" class="hidden">ADMIN</button></div></header>
 <main>
 <section id="home" class="view"><div class="hero"><canvas id="heroCanvas" width="900" height="420"></canvas><div class="heroText"><h1>ANIME CHESS</h1><p>Classic pieces. Anime powers. Capture the King — or fill your Power Meter for Power Victory. No checkmate.</p><button class="big gold heroBotBtn" id="homeBotBtn">PLAY VS BOT</button><button class="big blue" data-nav="play">PLAY ONLINE / FRIENDS</button></div></div>
 <section class="botHome card"><div class="botHomeHead"><div><h2>PLAY VS BOT</h2><p>Pick your opponent. No waiting — jump straight into a game.</p></div><button id="homeStartBot" class="big gold">START BOT GAME</button></div><div id="homeBotGrid" class="botGrid"></div></section><div class="menuGrid"><button data-nav="play">PLAY<small>Bot, friends, matchmaking</small></button><button data-nav="powers">POWERS<small>Buy with Chess Coins</small></button><button data-nav="social">SOCIAL<small>Chat and players</small></button><button data-nav="profile">PROFILE<small>Banner, picture, title</small></button></div></section>
@@ -23,7 +23,7 @@
 <section id="game" class="view hidden"><div class="gameWrap">
 <div class="side"><div id="oppCard" class="playerCard"></div><div id="powerMeterOpp"></div><div id="capturedByOpp"></div><div id="history"></div><button id="rematchBtn" class="big gold hidden">REMATCH BOT</button><button id="changeBotBtn" class="hidden">CHANGE BOT / DIFFICULTY</button><button id="resignBtn">RESIGN</button><button id="drawBtn">DRAW</button><button data-nav="home">MENU</button></div>
 <div class="boardBox"><div class="timerRow"><span id="oppTimer"></span><b id="status"></b><span id="myTimer"></span></div><canvas id="board" width="800" height="800"></canvas><div id="promo" class="hidden"></div></div>
-<div class="side"><div id="myCard" class="playerCard"></div><div id="powerMeterMe"></div><div id="capturedByMe"></div><div id="powerInfo"></div><div id="cooldowns"></div></div>
+<div class="side"><div id="myCard" class="playerCard"></div><button id="godMoveBtn" class="godMoveBtn hidden" aria-pressed="false">GOD MOVE: OFF</button><div id="powerMeterMe"></div><div id="capturedByMe"></div><div id="powerInfo"></div><div id="cooldowns"></div></div>
 </div></section>
 
 <section id="powers" class="view hidden"><h2>ANIME POWERS</h2><p>Buy powers with Chess Coins earned from wins. Powers trigger in battle with cooldowns.</p><div id="powerGrid" class="cards"></div></section>
@@ -39,11 +39,12 @@
 <nav><button data-nav="home">HOME</button><button data-nav="play">PLAY</button><button data-nav="powers">POWERS</button><button data-nav="social">SOCIAL</button><button data-nav="profile">PROFILE</button></nav>
 </div>
 
+<button id="ownerFloatBtn" class="ownerFloatBtn hidden" title="Drag me. Tap to open the Owner Panel.">OWNER PANEL</button>
 <div id="profilePopup" class="modal hidden"><div class="modalCard" id="profilePopupCard"></div></div>
 <div id="staffPanel" class="hidden"><div id="staffHead"><b id="staffTitle">OWNER PANEL</b><span><button id="staffMin">_</button><button id="staffClose">X</button></span></div><div id="staffBody"></div></div>
 <div id="toast"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="logic.js?v=4"></script><script src="game.js?v=4"></script>
+<script src="logic.js?v=5"></script><script src="game.js?v=5"></script>
 </body></html>
