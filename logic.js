@@ -59,6 +59,18 @@ function advanceSeat(s){if(!s.seats||!s.seats.length)return;const dir=s.reverseD
 function clone(s){return JSON.parse(JSON.stringify(s));}
 function powersFor(powers,color){if(!powers)return{};return (powers.w||powers.b)?(powers[color]||{}):powers;}
 function ensureWinState(s){if(!s.mode)s.mode='classic';if(!s.powerMeter)s.powerMeter={w:0,b:0,r:0};if(!s.survivalReady)s.survivalReady={w:null,b:null,r:null};if(s.winner===undefined)s.winner=null;if(s.winReason===undefined)s.winReason=null;for(const k of['infiniteTurn','freezeEnemy','timeStop'])if(!s[k])s[k]={w:false,b:false,r:false};if(!s.captured)s.captured={w:[],b:[],r:[]};if(!s.cooldowns)s.cooldowns={w:{},b:{},r:{}};for(const c of COLORS){if(!s.captured[c])s.captured[c]=[];if(!s.cooldowns[c])s.cooldowns[c]={};if(s.powerMeter[c]===undefined)s.powerMeter[c]=0;}if(!s.eliminated)s.eliminated={};if(!s.seats)s.seats=[];if(s.activeSeat===undefined)s.activeSeat=0;if(!s.abilityCd)s.abilityCd={w:{},b:{},r:{}};for(const c of COLORS)if(!s.abilityCd[c])s.abilityCd[c]={};if(!s.doubleMove)s.doubleMove={};if(!s.reverseDir)s.reverseDir=1;if(!s.portals)s.portals=[];if(!s.shields)s.shields={};return s;}
+// Remote/old saved states may miss fields the renderer needs (shields, board
+// holes...). Normalize before drawing so pieces can never crash into invisibility.
+function normalizeState(s){if(!s||typeof s!=='object')return start();
+ if(!Array.isArray(s.board)||s.board.length!==64){const fresh=start(s.mode);if(Array.isArray(s.board))s.board.forEach((p,i)=>{if(i<64)fresh.board[i]=p;});s.board=fresh.board;}
+ s.board=s.board.map(p=>(p&&typeof p==='object'&&VAL[p.t]!==undefined&&COLORS.includes(p.c))?p:null);
+ if(!COLORS.includes(s.turn))s.turn='w';
+ if(!s.castling)s.castling={wK:0,wQ:0,bK:0,bQ:0};
+ if(!Array.isArray(s.history))s.history=[];
+ return ensureWinState(s);}
+function suggestUsername(name){const base=String(name||'player').trim().replace(/[^A-Za-z0-9 _.-]/g,'').slice(0,16)||'player';
+ return base+Math.floor(100+Math.random()*900);}
+function usernameTakenMessage(name){return 'Username "'+name+'" is already taken. If that is YOUR account, the password was wrong — check it and tap LOG IN. If it is not yours, pick a different username (try "'+suggestUsername(name)+'") and tap CREATE ACCOUNT. Or tap PLAY AS GUEST to play right now.';}
 function addPower(s,color,type){ensureWinState(s);s.powerMeter[color]=Math.min(POWER_GOAL,(s.powerMeter[color]||0)+(POWER_POINTS[type]||0));if(!s.winner&&s.powerMeter[color]>=POWER_GOAL){s.winner=color;s.winReason='power';}}
 function attacked(s,sq,by){const[x,y]=xy(sq);
  for(const[dx,dy]of[[-1,-1],[1,-1],[-1,1],[1,1],[-2,-1],[-2,1],[-1,-2],[1,-2],[2,-1],[2,1],[-1,2],[1,2]]){const a=x+dx,b2=y+dy;if(inside(a,b2)){const p=s.board[idx(a,b2)];if(p&&p.c===by&&p.t==='n')return true;}}
@@ -236,7 +248,7 @@ function validateCredentials(name,pass){const username=String(name||'').trim().r
 // fallback=false means the credentials themselves were rejected (wrong password,
 // name taken...) — never fall back then, that would let anyone into an account.
 const AUTH_ERRORS={
- 'auth/email-already-in-use':['That username is already registered. Tap LOG IN with your password.',false],
+ 'auth/email-already-in-use':['That username is already taken. If it is yours, tap LOG IN with your password. If not, add numbers to the name and tap CREATE ACCOUNT — or PLAY AS GUEST.',false],
  'auth/user-not-found':['No account with that username yet. Tap CREATE ACCOUNT to make one.',false],
  'auth/wrong-password':['Wrong password for that username. Check caps and try again.',false],
  'auth/invalid-credential':['Wrong password for that username. If you never made an account, tap CREATE ACCOUNT.',false],
@@ -282,5 +294,5 @@ function roleTag(p){return isOwnerProfile(p)?'OWNER':p&&p.role==='admin'?'ADMIN'
 function ensureOwnerProfile(p){if(!p)return p;
  if(isOwnerProfile(p)){p.role='owner';p.title='OWNER';p.powers=p.powers||{};for(const k in OWNER_POWERS)p.powers[k]=1;}
  return p;}
-const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizedName,isOwnerProfile,roleTag,ensureOwnerProfile,xy,idx};
+const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizeState,suggestUsername,usernameTakenMessage,normalizedName,isOwnerProfile,roleTag,ensureOwnerProfile,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);

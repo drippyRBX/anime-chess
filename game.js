@@ -89,13 +89,29 @@ function drawPiece(ctx,type,color,x,y,s,alpha=1){ctx.save();ctx.globalAlpha=alph
 // --- Fast board rendering: pre-rendered piece sprites + cached board base ---
 // Each piece type/color is drawn ONCE to an offscreen canvas; frames are just
 // drawImage calls. No per-frame gradients, no shadowBlur, no DOM rebuilds.
-const pieceSprites={};
+const pieceSprites={};let spriteBroken=false;
+function spriteHasPixels(c){try{const d=c.getContext('2d').getImageData(60,40,80,120).data;
+ for(let i=3;i<d.length;i+=16)if(d[i]>0)return true;return false;}catch(e){return true;}}
 function pieceSprite(type,color){const key=type+color;if(pieceSprites[key])return pieceSprites[key];
- const c=document.createElement('canvas');c.width=c.height=200;drawPiece(c.getContext('2d'),type,color,100,104,176);
- pieceSprites[key]=c;return c;}
+ try{const c=document.createElement('canvas');c.width=c.height=200;
+  const ctx=c.getContext('2d');if(!ctx)throw new Error('no 2d context');
+  ctx.imageSmoothingEnabled=true;drawPiece(ctx,type,color,100,104,176);
+  if(!spriteHasPixels(c))throw new Error('blank sprite');
+  pieceSprites[key]=c;return c;}
+ catch(e){spriteBroken=true;return null;}}
 function warmSprites(){for(const t of['k','q','r','b','n','p'])for(const col of['w','b','r'])pieceSprite(t,col);}
+// Draw a piece no matter what: sprite -> direct vector -> bold letter disc.
+function drawPieceAt(ctx,p,x,y,size){const spr=spriteBroken?null:pieceSprite(p.t,p.c);
+ if(spr){ctx.imageSmoothingEnabled=true;ctx.drawImage(spr,x,y,size,size);return;}
+ try{drawPiece(ctx,p.t,p.c,x+size/2,y+size/2+4,size*.92);return;}catch(e){}
+ ctx.save();ctx.beginPath();ctx.arc(x+size/2,y+size/2,size*.36,0,7);
+ ctx.fillStyle=p.c==='w'?'#fff3cf':p.c==='r'?'#e63b2e':'#2b2340';ctx.fill();
+ ctx.lineWidth=5;ctx.strokeStyle='#0a0418';ctx.stroke();
+ ctx.fillStyle=p.c==='w'?'#2a1800':'#ffffff';ctx.font='900 '+Math.round(size*.42)+'px Arial';
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText(p.t.toUpperCase(),x+size/2,y+size/2+2);ctx.restore();}
 let boardBase=null;
-function makeBoardBase(){const c=document.createElement('canvas');c.width=c.height=800;const ctx=c.getContext('2d'),S=100;
+function makeBoardBase(){const c=document.createElement('canvas');c.width=c.height=800;const ctx=c.getContext('2d'),S=100;ctx.imageSmoothingEnabled=true;
  for(let y=0;y<8;y++)for(let x=0;x<8;x++){const light=(x+y)%2===0;
   ctx.fillStyle=light?'#f0d29a':'#5b2f8f';ctx.fillRect(x*S,y*S,S,S);
   ctx.fillStyle=light?'rgba(255,255,255,.35)':'rgba(0,0,0,.18)';ctx.fillRect(x*S,y*S,S,10);
@@ -104,9 +120,13 @@ function makeBoardBase(){const c=document.createElement('canvas');c.width=c.heig
  ctx.strokeStyle='#160a2e';ctx.lineWidth=4;for(let i=1;i<8;i++){ctx.beginPath();ctx.moveTo(i*S,0);ctx.lineTo(i*S,800);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*S);ctx.lineTo(800,i*S);ctx.stroke();}
  return c;}
 let animLoopOn=false;
-function renderBoardFrame(){const c=$('board'),ctx=c.getContext('2d'),S=100;
+function renderBoardFrame(){const c=$('board');if(!c)return false;
+ if(c.width!==800||c.height!==800){c.width=800;c.height=800;}
+ const ctx=c.getContext('2d');if(!ctx)return false;const S=100;
+ ctx.imageSmoothingEnabled=true;try{ctx.imageSmoothingQuality='high';}catch(e){}
+ state=L.normalizeState(state);
  if(!boardBase)boardBase=makeBoardBase();
- ctx.drawImage(boardBase,0,0);
+ ctx.clearRect(0,0,800,800);ctx.drawImage(boardBase,0,0);
  const flip=myColor==='b';
  const cell=i=>{let[x,y]=L.xy(i);if(flip){x=7-x;y=7-y;}return[x,y];};
  if(lastMove)for(const i of[lastMove.from,lastMove.to]){const[x,y]=cell(i);ctx.fillStyle='rgba(255,220,60,.5)';ctx.fillRect(x*S,y*S,S,S);}
@@ -117,7 +137,7 @@ function renderBoardFrame(){const c=$('board'),ctx=c.getContext('2d'),S=100;
  if(foresight){const[fx,fy]=cell(foresight.from),[tx,ty]=cell(foresight.to);
   ctx.strokeStyle='#00e5ff';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(fx*S+50,fy*S+50);ctx.lineTo(tx*S+50,ty*S+50);ctx.stroke();
   ctx.fillStyle='#00e5ff';ctx.beginPath();ctx.arc(tx*S+50,ty*S+50,18,0,7);ctx.fill();}
- const drawAt=(p,i)=>{const[x,y]=cell(i);ctx.drawImage(pieceSprite(p.t,p.c),x*S+2,y*S-2,96,96);
+ const drawAt=(p,i)=>{const[x,y]=cell(i);drawPieceAt(ctx,p,x*S+2,y*S-2,96);
   if(state.shields[i]){ctx.strokeStyle='#54d9ff';ctx.lineWidth=5;ctx.beginPath();ctx.arc(x*S+50,y*S+50,43,0,7);ctx.stroke();}
   if(p.frozen>0){ctx.fillStyle='rgba(125,211,252,.55)';ctx.fillRect(x*S+4,y*S+4,S-8,S-8);ctx.fillStyle='#04222e';ctx.font='900 15px Arial';ctx.fillText('FROZEN',x*S+14,y*S+22);}
   if(p.bomb){ctx.fillStyle='#e63b2e';ctx.beginPath();ctx.arc(x*S+80,y*S+20,15,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='900 11px Arial';ctx.fillText('BOMB',x*S+62,y*S+24);}};
@@ -125,7 +145,7 @@ function renderBoardFrame(){const c=$('board'),ctx=c.getContext('2d'),S=100;
  if(anim){const t=Math.min(1,(performance.now()-anim.start)/260),e=1-Math.pow(1-t,3);
   const[fx,fy]=cell(anim.from),[tx,ty]=cell(anim.to);
   const x=(fx+(tx-fx)*e)*S+2,y=(fy+(ty-fy)*e)*S-2-Math.sin(e*Math.PI)*22;
-  ctx.drawImage(pieceSprite(anim.piece.t,anim.piece.c),x,y,96,96);
+  drawPieceAt(ctx,anim.piece,x,y,96);
   if(anim.capture&&t<1){ctx.strokeStyle=ACCENT[anim.piece.t];ctx.lineWidth=6;ctx.lineCap='round';
    for(let k=0;k<10;k++){const a=k/10*Math.PI*2+t*2;ctx.beginPath();
     ctx.moveTo(tx*S+50+Math.cos(a)*16,ty*S+50+Math.sin(a)*16);
@@ -133,6 +153,7 @@ function renderBoardFrame(){const c=$('board'),ctx=c.getContext('2d'),S=100;
   if(t>=1)anim=null;}
  return !!anim;}
 function drawBoard(){const moving=renderBoardFrame();updateSide();
+ requestAnimationFrame(()=>renderBoardFrame());
  if(moving&&!animLoopOn){animLoopOn=true;
   const step=()=>{if(renderBoardFrame())requestAnimationFrame(step);else{animLoopOn=false;renderBoardFrame();}};
   requestAnimationFrame(step);}}
@@ -359,7 +380,7 @@ function renderPowers(){$('powerGrid').innerHTML=Object.keys(L.POWERS).map(t=>{c
  $('powerGrid').innerHTML+=Object.keys(L.OWNER_POWERS).map(k=>{const p=L.OWNER_POWERS[k];
   return `<div class="card godMoveCard"><h3>OWNER POWER: ${p.name}</h3><p>${p.desc}</p><p>${k==='godMove'?'Toggle it in battle with the GOD MOVE button.':'Use it in battle from OWNER POWERS, or in the Owner Panel.'}</p><button class="${isOwner()?'gold':'dark'}">${isOwner()?'OWNED — OWNER ONLY':'OWNER ONLY'}</button></div>`;}).join('');
  const bf=$('buyForesight');if(bf)bf.onclick=()=>{if(profile.powers.foresight)return;if(profile.coins<1500)return toast('Need 1500 Chess Coins');profile.coins-=1500;profile.powers.foresight=1;save();renderPowers();};
- document.querySelectorAll('[data-piece]').forEach(c=>drawPiece(c.getContext('2d'),c.dataset.piece,'w',110,155,190));
+ document.querySelectorAll('[data-piece]').forEach(c=>drawPieceAt(c.getContext('2d'),{t:c.dataset.piece,c:'w'},15,60,190));
  document.querySelectorAll('[data-buy-ability]').forEach(b=>b.onclick=()=>{const id=b.dataset.buyAbility,cost=L.ABILITIES[id].cost;if(profile.powers[id])return;if(profile.coins<cost)return toast('Need '+cost+' Chess Coins');profile.coins-=cost;profile.powers[id]=1;save();renderPowers();toast(L.ABILITIES[id].name+' unlocked');});
  document.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const t=b.dataset.buy,cost=L.POWERS[t].cost;if(profile.powers[t])return;if(profile.coins<cost)return toast('Need more Chess Coins');profile.coins-=cost;profile.powers[t]=1;save();renderPowers();toast(L.POWERS[t].name+' unlocked');});}
 // Social
@@ -454,19 +475,20 @@ async function authFlow(create){const msg=t=>{$('loginMsg').textContent=t;};
  const v=L.validateCredentials($('username').value,$('password').value);
  if(!v.ok){msg(v.error);const el=$(v.field);if(el)el.focus();return;}
  $('username').value=v.username;
- const btns=[$('loginBtn'),$('createBtn'),$('guestBtn')];btns.forEach(b=>b.disabled=true);
+ const btns=[$('loginBtn'),$('createBtn')];btns.forEach(b=>b.disabled=true);
  msg(create?'Creating your account...':'Logging in...');
  try{
   if(!auth)throw{code:'auth/unavailable'};
   let cred;
   if(create){try{cred=await withTimeout(auth.createUserWithEmailAndPassword(v.email,v.password),15000);}
    catch(e){if(e.code!=='auth/email-already-in-use')throw e;
-    msg('That account already exists — logging you in...');
-    cred=await withTimeout(auth.signInWithEmailAndPassword(v.email,v.password),15000);}}
+    msg('That username already exists — logging you in with that password...');
+    try{cred=await withTimeout(auth.signInWithEmailAndPassword(v.email,v.password),15000);}
+    catch(e2){throw{usernameTaken:true,code:e2.code};}}}
   else{try{cred=await withTimeout(auth.signInWithEmailAndPassword(v.email,v.password),15000);}
    catch(e){if(e.code!=='auth/user-not-found'&&e.code!=='auth/invalid-credential'&&e.code!=='auth/invalid-login-credentials')throw e;
     try{cred=await withTimeout(auth.createUserWithEmailAndPassword(v.email,v.password),15000);msg('New account created — welcome!');}
-    catch(e2){throw e2.code==='auth/email-already-in-use'?{code:'auth/wrong-password'}:e2;}}}
+    catch(e2){if(e2.code==='auth/email-already-in-use')throw{usernameTaken:true,code:e.code};throw e2;}}}
   uid=cred.user.uid;
   // Auth worked. A profile-database failure must NEVER lock them out of the game.
   let remote=null,profileError=null;
@@ -493,12 +515,20 @@ async function authFlow(create){const msg=t=>{$('loginMsg').textContent=t;};
   localStorage.setItem('animeChessSession','online');localStorage.removeItem('animeChessGuest');
   save();enterApp();
   if(profileError)toast(L.friendlyAuthError(profileError)+' Playing anyway — sync will retry next login.');
- }catch(e){const info=L.authErrorInfo(e&&e.code);
+ }catch(e){if(e&&e.usernameTaken){msg(L.usernameTakenMessage(v.username));
+   const el=$('username');el.focus();el.select();btns.forEach(b=>b.disabled=false);return;}
+  const info=L.authErrorInfo(e&&e.code);
   if(info.fallback){msg(info.message+' Making a local account on this phone so you can play now...');
    await localFallback(v,info.message,msg);}
   else msg(info.message);}
  btns.forEach(b=>b.disabled=false);}
 $('loginBtn').onclick=()=>authFlow(false);$('createBtn').onclick=()=>authFlow(true);
+$('guestBtn').onclick=()=>{const typed=$('username').value.trim();
+ const name=/^[A-Za-z0-9 _.-]{3,20}$/.test(typed)?typed:'Guest'+Math.floor(1000+Math.random()*9000);
+ if(!profile.name||profile.name==='Guest'||L.normalizedName(profile.name)!==L.normalizedName(name))profile=freshProfile(name);
+ profile.name=name;profile.nameLower=name.toLowerCase();profile.localAccount=false;profile.pendingSync=false;
+ uid=null;localStorage.setItem('animeChessGuest','1');localStorage.removeItem('animeChessSession');
+ L.ensureOwnerProfile(profile);save();enterApp();toast('Playing as guest — no account needed.');};
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter')authFlow(false);});
 const showPassEl=$('showPass');if(showPassEl)showPassEl.onchange=()=>{$('password').type=showPassEl.checked?'text':'password';};
 $('username').oninput=e=>{const name=e.target.value.trim();$('loginName').textContent=name||'Player';const owner=L.normalizedName(name)==='rizz';$('loginOwnerTag').classList.toggle('hidden',!owner);$('loginTitle').classList.toggle('hidden',!owner);};
@@ -506,10 +536,12 @@ function enterApp(){L.ensureOwnerProfile(profile);$('login').classList.add('hidd
 // Hero + loading classic models
 function drawHero(){const c=$('heroCanvas'),ctx=c.getContext('2d');ctx.clearRect(0,0,900,420);
  for(let y=0;y<4;y++)for(let x=0;x<10;x++){ctx.fillStyle=(x+y)%2?'#3b2166':'#d9a95c';ctx.globalAlpha=.55;ctx.fillRect(x*90,250+y*42,90,42);}ctx.globalAlpha=1;
- ['r','n','b','q','k','b','n','r'].forEach((t,i)=>drawPiece(ctx,t,i%2?'b':'w',90+i*105,285,150));
+ ['r','n','b','q','k','b','n','r'].forEach((t,i)=>drawPieceAt(ctx,{t,c:i%2?'b':'w'},15+i*105,210,150));
  ctx.fillStyle='#fff';ctx.font='900 28px Arial';}
-function boot(){warmSprites();const types=['k','q','r','b','n','p'];$('loadPieces').innerHTML=types.map(t=>`<canvas width="110" height="150" data-load="${t}"></canvas>`).join('');
- document.querySelectorAll('[data-load]').forEach((c,i)=>drawPiece(c.getContext('2d'),c.dataset.load,i%2?'b':'w',55,78,120));
+function boot(){try{warmSprites();}catch(e){spriteBroken=true;}
+ window.addEventListener('resize',()=>{if(!$('game').classList.contains('hidden'))drawBoard();drawHero();});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('game').classList.contains('hidden'))drawBoard();});const types=['k','q','r','b','n','p'];$('loadPieces').innerHTML=types.map(t=>`<canvas width="110" height="150" data-load="${t}"></canvas>`).join('');
+ document.querySelectorAll('[data-load]').forEach((c,i)=>drawPieceAt(c.getContext('2d'),{t:c.dataset.load,c:i%2?'b':'w'},-5,18,120));
  let p=0;const iv=setInterval(()=>{p+=20;$('loadBar').style.width=p+'%';$('loadText').textContent=p<100?'Loading classic models and powers...':'Ready!';if(p>=100){clearInterval(iv);$('enterBtn').classList.remove('hidden');}},180);
  if(profile.name&&profile.name!=='Guest')$('username').value=profile.name;
  $('enterBtn').onclick=()=>{if(localStorage.getItem('animeChessSession')||localStorage.getItem('animeChessGuest')||(auth&&auth.currentUser&&!auth.currentUser.isAnonymous))enterApp();else{$('loading').classList.add('hidden');$('login').classList.remove('hidden');}};
