@@ -217,19 +217,63 @@ function botMove(s,level,powers){powers=withoutGodMove(powers);const moves=legal
 function ratingChange(a,b,score){const e=1/(1+Math.pow(10,(b-a)/400));return Math.round(32*(score-e));}
 // Accounts live in a shared Firebase project, so namespace synthetic emails to this game
 // (rizz@animechess.game can never collide with rizz in Anime Pixel Dungeon etc.).
-function authEmail(name){return String(name||'').trim().toLowerCase().replace(/[^a-z0-9._-]/g,'')+'@animechess.game';}
-function friendlyAuthError(code){
- const map={'auth/email-already-in-use':'That username is already registered. Tap LOG IN with your password.',
- 'auth/user-not-found':'No account with that username yet. Tap CREATE ACCOUNT to make one.',
- 'auth/wrong-password':'Wrong password for that username. Try again.',
- 'auth/invalid-credential':'Wrong username or password. If you never made an account, tap CREATE ACCOUNT.',
- 'auth/invalid-login-credentials':'Wrong username or password. If you never made an account, tap CREATE ACCOUNT.',
- 'auth/weak-password':'Password is too weak — use at least 6 characters.',
- 'auth/invalid-email':'That username has characters we cannot use. Letters and numbers work best.',
- 'auth/too-many-requests':'Too many tries. Wait a minute, then try again.',
- 'auth/network-request-failed':'No connection. Check your internet and try again.',
- 'auth/operation-not-allowed':'Accounts are not enabled right now. Play as guest for now.'};
- return map[code]||'Something went wrong signing in. Try again, or play as guest.';}
+function authEmail(name){const local=String(name||'').trim().toLowerCase().replace(/[^a-z0-9._-]/g,'').replace(/\.{2,}/g,'.').replace(/^[._-]+|[._-]+$/g,'');
+ return (local||'player')+'@animechess.game';}
+// Validate BEFORE touching Firebase so friends get the exact reason, not a dead end.
+// Username: 3-20 chars, letters/numbers/spaces and _ . - only, and at least 3
+// letters-or-numbers (so "!!!" or ". . ." can never become an invalid synthetic email).
+function validateCredentials(name,pass){const username=String(name||'').trim().replace(/\s+/g,' '),password=String(pass||'');
+ if(!username)return{ok:false,field:'username',error:'Type a username first (3-20 characters).'};
+ if(username.length<3)return{ok:false,field:'username',error:'Username is too short — use at least 3 characters.'};
+ if(username.length>20)return{ok:false,field:'username',error:'Username is too long — 20 characters max.'};
+ if(!/^[A-Za-z0-9 _.-]+$/.test(username))return{ok:false,field:'username',error:'Username can only use letters, numbers, spaces, and _ . - (no emoji or symbols).'};
+ if((username.match(/[A-Za-z0-9]/g)||[]).length<3)return{ok:false,field:'username',error:'Username needs at least 3 letters or numbers.'};
+ if(!password)return{ok:false,field:'password',error:'Type a password first (at least 6 characters).'};
+ if(password.length<6)return{ok:false,field:'password',error:'Password is too short — use at least 6 characters (you typed '+password.length+').'};
+ return{ok:true,username,password,email:authEmail(username)};}
+// fallback=true means Firebase itself could not do it (network, blocked domain,
+// service down...) — safe to make a LOCAL account on this phone and sync later.
+// fallback=false means the credentials themselves were rejected (wrong password,
+// name taken...) — never fall back then, that would let anyone into an account.
+const AUTH_ERRORS={
+ 'auth/email-already-in-use':['That username is already registered. Tap LOG IN with your password.',false],
+ 'auth/user-not-found':['No account with that username yet. Tap CREATE ACCOUNT to make one.',false],
+ 'auth/wrong-password':['Wrong password for that username. Check caps and try again.',false],
+ 'auth/invalid-credential':['Wrong password for that username. If you never made an account, tap CREATE ACCOUNT.',false],
+ 'auth/invalid-login-credentials':['Wrong password for that username. If you never made an account, tap CREATE ACCOUNT.',false],
+ 'auth/weak-password':['Password is too weak — use at least 6 characters.',false],
+ 'auth/missing-password':['Type a password first (at least 6 characters).',false],
+ 'auth/invalid-email':['That username cannot be used. Use letters and numbers, 3-20 characters.',false],
+ 'auth/user-disabled':['That account is disabled. Ask the Owner.',false],
+ 'auth/too-many-requests':['Too many tries. Wait a minute, then try again.',false],
+ 'auth/network-request-failed':['No connection to the account server. Check your internet.',true],
+ 'auth/timeout':['The account server took too long to answer.',true],
+ 'auth/unauthorized-domain':['This link is not allowed for accounts yet. Open the official game link (drippyRBX.github.io/anime-chess) in your browser.',true],
+ 'auth/operation-not-allowed':['Online accounts are not switched on right now.',true],
+ 'auth/internal-error':['The account server hit an error.',true],
+ 'auth/invalid-api-key':['The game account setup is broken (bad key). Tell the Owner.',true],
+ 'auth/api-key-not-valid':['The game account setup is broken (bad key). Tell the Owner.',true],
+ 'auth/app-not-authorized':['This app is not authorized for accounts. Tell the Owner.',true],
+ 'auth/auth-domain-config-required':['The game account setup is missing its domain. Tell the Owner.',true],
+ 'auth/quota-exceeded':['Too many accounts made today. Try again later.',true],
+ 'auth/unavailable':['The account server is unavailable right now.',true],
+ 'firestore/unavailable':['Your account worked, but your saved profile could not load.',true],
+ 'firestore/permission-denied':['Your account worked, but the profile database refused it. Tell the Owner.',true]};
+function authErrorInfo(code){const hit=AUTH_ERRORS[code];
+ if(hit)return{message:hit[0]+(code?' ['+code+']':''),fallback:hit[1],code:code||''};
+ return{message:'Something went wrong signing in'+(code?' ['+code+']':'')+'.',fallback:true,code:code||''};}
+function friendlyAuthError(code){return authErrorInfo(code).message;}
+// Merge a pending local profile into the online one when sync finally works:
+// keep the better progress, never lose coins/powers earned offline.
+function mergePendingProfile(online,local){if(!local)return online;const out={...(online||{})};
+ for(const k of['coins','rating','wins','losses','draws'])out[k]=Math.max(out[k]||0,local[k]||0);
+ out.powers={...(local.powers||{}),...(out.powers||{})};
+ out.quest={...(local.quest||{}),...(out.quest||{})};
+ for(const k in out.quest)out.quest[k]=Math.max((local.quest||{})[k]||0,(online&&online.quest||{})[k]||0);
+ if(!out.pfp&&local.pfp)out.pfp=local.pfp;
+ if(!out.banner&&local.banner)out.banner=local.banner;
+ if((!out.title||out.title==='New Challenger')&&local.title)out.title=local.title;
+ return out;}
 // Owner identity is name-based as well as role-based, so an older saved profile,
 // a guest named rizz, old chat rows, and leaderboard docs all still show OWNER.
 function normalizedName(name){return String(name||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');}
@@ -238,5 +282,5 @@ function roleTag(p){return isOwnerProfile(p)?'OWNER':p&&p.role==='admin'?'ADMIN'
 function ensureOwnerProfile(p){if(!p)return p;
  if(isOwnerProfile(p)){p.role='owner';p.title='OWNER';p.powers=p.powers||{};for(const k in OWNER_POWERS)p.powers[k]=1;}
  return p;}
-const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,friendlyAuthError,normalizedName,isOwnerProfile,roleTag,ensureOwnerProfile,xy,idx};
+const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizedName,isOwnerProfile,roleTag,ensureOwnerProfile,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);

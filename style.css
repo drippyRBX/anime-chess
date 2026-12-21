@@ -195,3 +195,5 @@ nav button:active{transform:none;background:#ffc928;color:#2a1800}
 .abilityCard h3{color:#7dd3fc}
 .slotEmpty{opacity:.65;border-style:dashed}
 @media(max-width:640px){.modeRow{grid-template-columns:1fr}.abilityGrid{grid-template-columns:1fr 1fr}}
+
+.showPass{display:flex;gap:8px;align-items:center;font-weight:800;color:#fff8e7;font-size:14px}.showPass input{width:auto}.loginHint{margin:0;font-size:13px;line-height:1.45;color:#d9c8ff;font-weight:700}

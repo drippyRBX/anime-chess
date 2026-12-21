@@ -1,10 +1,10 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=7"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ANIME CHESS</title><link rel="stylesheet" href="style.css?v=8"></head>
 <body>
-<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v7 CUSTOM MODES + NEW ABILITIES</small></div>
+<div id="loading" class="screen"><div class="logo">ANIME<span>CHESS</span></div><div class="loadPieces" id="loadPieces"></div><div class="bar"><i id="loadBar"></i></div><p id="loadText">Loading board...</p><button id="enterBtn" class="big gold hidden">TAP TO ENTER</button><small>v8 ACCOUNT FIX — FRIENDS CAN SIGN UP</small></div>
 
 <div id="login" class="screen hidden"><div class="panel loginCard"><div class="logo small">ANIME<span>CHESS</span></div>
 <div class="profilePreview"><div id="loginBanner"></div><div id="loginPfp"></div><b id="loginName">Player</b><span id="loginOwnerTag" class="roleTag ownerTag hidden">OWNER</span><span id="loginTitle" class="loginTitle hidden">OWNER</span><span class="loginRating">Crown Rating 1200</span></div>
-<input id="username" placeholder="Username" maxlength="20" autocomplete="username" autocapitalize="none"><input id="password" type="password" placeholder="Password" autocomplete="current-password">
+<input id="username" placeholder="Username (3-20 letters/numbers)" maxlength="20" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"><input id="password" type="password" placeholder="Password (at least 6 characters)" autocomplete="current-password"><label class="showPass"><input type="checkbox" id="showPass"> Show password</label><p class="loginHint">New here? Pick a username + password (6+ characters) and tap CREATE ACCOUNT. If the online server cannot be reached, a local account is made on your phone so you can still play, and it syncs next time you log in.</p>
 <button id="loginBtn" class="big gold">LOG IN</button><button id="createBtn" class="big blue">CREATE ACCOUNT</button><button id="guestBtn" class="big dark">PLAY AS GUEST</button><p id="loginMsg"></p></div></div>
 
 <div id="app" class="hidden">
@@ -52,5 +52,5 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="logic.js?v=7"></script><script src="game.js?v=7"></script>
+<script src="logic.js?v=8"></script><script src="game.js?v=8"></script>
 </body></html>

@@ -11,7 +11,7 @@ let profile=JSON.parse(localStorage.getItem('animeChessProfile')||'null')||{name
 profile.quest=profile.quest||{wins:0,captures:0,kingCaptures:0};if(profile.quest.kingCaptures===undefined)profile.quest.kingCaptures=profile.quest.checkmates||0;L.ensureOwnerProfile(profile);
 let customMode='team2',roomMode='classic',mySeat=0,isHost=false,armedAbility=null,abilityFrom=-1;
 let foresight=null,godMoveOn=false,infiniteTurnOn=false,freezeEnemyOn=false,timeStopOn=false,stealArmed=false,state=L.start(),mode='bot',difficulty=2,myColor='w',selected=-1,legalCache=[],anim=null,lastMove=null,gameOver=false,roomId=null,roomUnsub=null,queueUnsub=null,oppProfile={name:'Bot',rating:1200,title:'Bot'},timers={w:600,b:600,r:600},timerInt=null,chatUnsub=null,playersCache=[];
-function save(){L.ensureOwnerProfile(profile);localStorage.setItem('animeChessProfile',JSON.stringify(profile));renderProfile();if(db&&uid)db.collection('animeChessPlayers').doc(uid).set({...profile,uid,updated:Date.now()},{merge:true}).catch(()=>{});}
+function save(){L.ensureOwnerProfile(profile);localStorage.setItem('animeChessProfile',JSON.stringify(profile));renderProfile();if(profile.pendingSync&&profile.accountEmail)snapshotLocalAccount();if(db&&uid)db.collection('animeChessPlayers').doc(uid).set({...profile,uid,updated:Date.now()},{merge:true}).catch(()=>{});}
 function toast(t){const e=$('toast');e.textContent=t;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,2400);}
 function nav(v){document.querySelectorAll('.view').forEach(x=>x.classList.add('hidden'));$(v).classList.remove('hidden');if(v==='social')loadSocial();if(v==='powers')renderPowers();if(v==='profile')renderProfileEdit();window.scrollTo(0,0);}
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>nav(b.dataset.nav));
@@ -375,11 +375,11 @@ function bindPlayerClicks(){document.querySelectorAll('[data-player]').forEach(e
 $('chatSend').onclick=async()=>{const text=$('chatInput').value.trim();if(!text)return;if(!db||!await ensureAnon())return toast('Login for chat');
  L.ensureOwnerProfile(profile);await db.collection('animeChessChat').add({name:profile.name,role:profile.role,title:displayTitle(profile),text,at:Date.now(),uid});$('chatInput').value='';};
 // Profile edit
-function renderProfileEdit(){L.ensureOwnerProfile(profile);$('bannerPreview').style.backgroundImage=profile.banner?`url(${profile.banner})`:'';$('pfpPreview').style.backgroundImage=profile.pfp?`url(${profile.pfp})`:'';$('titleInput').value=displayTitle(profile);$('titleInput').disabled=isOwner();$('titleInput').placeholder=isOwner()?'OWNER title locked':'Custom title';$('stats').innerHTML=`<p><b>${nameHTML(profile)}</b></p><p>${esc(displayTitle(profile))}</p><p>Crown Rating ${profile.rating} · ${tier(profile.rating)}</p><p>Wins ${profile.wins} · Losses ${profile.losses} · Draws ${profile.draws}</p>${isOwner()?'<p><b>GOD MOVE + OP OWNER POWERS owned</b> — use them in battle.</p>':''}`;}
+function renderProfileEdit(){L.ensureOwnerProfile(profile);$('bannerPreview').style.backgroundImage=profile.banner?`url(${profile.banner})`:'';$('pfpPreview').style.backgroundImage=profile.pfp?`url(${profile.pfp})`:'';$('titleInput').value=displayTitle(profile);$('titleInput').disabled=isOwner();$('titleInput').placeholder=isOwner()?'OWNER title locked':'Custom title';$('stats').innerHTML=`<p><b>${nameHTML(profile)}</b></p><p>${esc(displayTitle(profile))}</p><p>Crown Rating ${profile.rating} · ${tier(profile.rating)}</p><p>Wins ${profile.wins} · Losses ${profile.losses} · Draws ${profile.draws}</p>${isOwner()?'<p><b>GOD MOVE + OP OWNER POWERS owned</b> — use them in battle.</p>':''}${profile.pendingSync?'<p><b>LOCAL ACCOUNT — sync pending.</b> You can play now. To sync online later, log out and LOG IN with the same username + password when your connection works; your progress merges, nothing is lost.</p>':profile.localAccount?'<p>Local account on this phone.</p>':''}`;}
 function readImage(input,key){const f=input.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas'),max=key==='banner'?900:360,sc=Math.min(1,max/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);profile[key]=f.type==='image/gif'&&f.size<700000?r.result:c.toDataURL('image/webp',.82);renderProfileEdit();};img.src=r.result;};r.readAsDataURL(f);}
 $('pfpFile').onchange=e=>readImage(e.target,'pfp');$('bannerFile').onchange=e=>readImage(e.target,'banner');
 $('saveProfile').onclick=()=>{profile.title=isOwner()?'OWNER':($('titleInput').value.trim()||profile.title);save();renderProfileEdit();toast('Profile saved');};
-$('logoutBtn').onclick=async()=>{if(auth)await auth.signOut().catch(()=>{});uid=null;godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;stealArmed=false;localStorage.removeItem('animeChessGuest');$('staffPanel').classList.add('hidden');$('app').classList.add('hidden');$('login').classList.remove('hidden');renderProfile();};
+$('logoutBtn').onclick=async()=>{if(auth)await auth.signOut().catch(()=>{});uid=null;godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;stealArmed=false;localStorage.removeItem('animeChessGuest');localStorage.removeItem('animeChessSession');$('staffPanel').classList.add('hidden');$('app').classList.add('hidden');$('login').classList.remove('hidden');if(profile.name&&profile.name!=='Guest')$('username').value=profile.name;$('password').value='';$('loginMsg').textContent=profile.pendingSync?'Local account saved on this phone. LOG IN with the same password to sync online.':'';renderProfile();};
 // Staff panel draggable
 function openStaff(kind){const p=$('staffPanel');p.classList.remove('hidden');$('staffTitle').textContent=kind==='owner'?'OWNER PANEL':'ADMIN PANEL';
  $('staffBody').innerHTML=`<button id="grantCoins">+1000 Chess Coins</button><button id="unlockPowers">Unlock all powers</button>
@@ -420,39 +420,87 @@ $('staffClose').onclick=()=>$('staffPanel').classList.add('hidden');$('staffMin'
  h.addEventListener('pointermove',e=>{if(!on)return;p.style.left=Math.max(0,Math.min(innerWidth-80,ox+e.clientX-sx))+'px';p.style.top=Math.max(0,Math.min(innerHeight-60,oy+e.clientY-sy))+'px';});
  h.addEventListener('pointerup',()=>on=false);})();
 $('rotateBtn').onclick=async()=>{try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape');}catch(e){toast('Turn your phone sideways');}};
-// Auth
-async function authFlow(create){const name=$('username').value.trim(),pass=$('password').value;
- const msg=t=>{$('loginMsg').textContent=t;};
- if(name.length<3)return msg('Pick a username with at least 3 characters.');
- if(pass.length<6)return msg('Password needs at least 6 characters.');
- if(!auth)return msg('Online is unavailable right now — play as guest.');
- const email=L.authEmail(name);
+// Auth — bulletproof account creation:
+// 1) validate first with the exact reason, 2) Firebase with a timeout and exact
+// friendly errors, 3) if Firebase itself fails (network/blocked domain/service),
+// make a LOCAL account on this phone so friends can play now, and sync/merge it
+// on the next successful online login with the same username + password.
+// Wrong-password / name-taken NEVER falls back (that would bypass real accounts).
+function freshProfile(name){return{name,coins:500,rating:1200,wins:0,losses:0,draws:0,powers:{k:1},quest:{wins:0,captures:0,kingCaptures:0},survivalUsed:false,title:'New Challenger',pfp:'',banner:'',role:L.normalizedName(name)==='rizz'?'owner':'player'};}
+function localAccounts(){try{return JSON.parse(localStorage.getItem('animeChessLocalAccounts')||'{}');}catch(e){return{};}}
+function storeLocalAccounts(a){try{localStorage.setItem('animeChessLocalAccounts',JSON.stringify(a));}catch(e){}}
+function snapshotLocalAccount(){const a=localAccounts(),rec=a[profile.accountEmail];if(!rec)return;rec.profile={...profile};rec.pendingSync=true;rec.updated=Date.now();storeLocalAccounts(a);}
+async function passHash(email,pass){const text='animechess:'+email+':'+pass;
+ try{if(crypto&&crypto.subtle){const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+  return 'sha256:'+[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');}}catch(e){}
+ let h=5381;for(let r=0;r<1000;r++)for(let i=0;i<text.length;i++)h=((h<<5)+h+text.charCodeAt(i))>>>0;return 'fnv:'+h.toString(16);}
+function withTimeout(promise,ms){return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej({code:'auth/timeout'}),ms))]);}
+async function localFallback(v,reason,msg){const accounts=localAccounts(),hash=await passHash(v.email,v.password),rec=accounts[v.email];
+ if(rec&&rec.hash!==hash){msg('Wrong password for the local account "'+rec.name+'" on this phone. Use the password you made it with, or pick a different username.');return false;}
+ if(rec&&rec.profile)profile={...freshProfile(v.username),...rec.profile};
+ else if(!profile.name||profile.name==='Guest'||L.normalizedName(profile.name)!==L.normalizedName(v.username))profile=freshProfile(v.username);
+ profile.name=v.username;profile.nameLower=v.username.toLowerCase();
+ profile.role=L.normalizedName(v.username)==='rizz'?'owner':(profile.role==='admin'?'admin':'player');
+ if(profile.role!=='owner'&&profile.powers)for(const k in L.OWNER_POWERS)delete profile.powers[k];
+ profile.localAccount=true;profile.pendingSync=true;profile.accountEmail=v.email;
+ accounts[v.email]={name:v.username,hash,profile:{...profile},pendingSync:true,created:(rec&&rec.created)||Date.now(),updated:Date.now()};
+ storeLocalAccounts(accounts);uid=null;
+ localStorage.setItem('animeChessSession','local');localStorage.removeItem('animeChessGuest');
+ L.ensureOwnerProfile(profile);save();enterApp();
+ toast('Local account ready — you can play now. Online sync pending.');
+ msg(reason+' Local account made on this phone so you can play now. Log in again later with the same username + password to sync online.');
+ return true;}
+async function authFlow(create){const msg=t=>{$('loginMsg').textContent=t;};
+ const v=L.validateCredentials($('username').value,$('password').value);
+ if(!v.ok){msg(v.error);const el=$(v.field);if(el)el.focus();return;}
+ $('username').value=v.username;
  const btns=[$('loginBtn'),$('createBtn'),$('guestBtn')];btns.forEach(b=>b.disabled=true);
  msg(create?'Creating your account...':'Logging in...');
- try{let cred;
-  if(create){try{cred=await auth.createUserWithEmailAndPassword(email,pass);}
+ try{
+  if(!auth)throw{code:'auth/unavailable'};
+  let cred;
+  if(create){try{cred=await withTimeout(auth.createUserWithEmailAndPassword(v.email,v.password),15000);}
    catch(e){if(e.code!=='auth/email-already-in-use')throw e;
-    // Account already exists in this game: just log them in with the password they typed.
     msg('That account already exists — logging you in...');
-    cred=await auth.signInWithEmailAndPassword(email,pass);}}
-  else{try{cred=await auth.signInWithEmailAndPassword(email,pass);}
+    cred=await withTimeout(auth.signInWithEmailAndPassword(v.email,v.password),15000);}}
+  else{try{cred=await withTimeout(auth.signInWithEmailAndPassword(v.email,v.password),15000);}
    catch(e){if(e.code!=='auth/user-not-found'&&e.code!=='auth/invalid-credential'&&e.code!=='auth/invalid-login-credentials')throw e;
-    // No account yet: create it so LOG IN never dead-ends. If the password is simply
-    // wrong for an existing account, create fails with email-already-in-use -> friendly msg.
-    try{cred=await auth.createUserWithEmailAndPassword(email,pass);msg('New account created — welcome!');}
+    try{cred=await withTimeout(auth.createUserWithEmailAndPassword(v.email,v.password),15000);msg('New account created — welcome!');}
     catch(e2){throw e2.code==='auth/email-already-in-use'?{code:'auth/wrong-password'}:e2;}}}
   uid=cred.user.uid;
-  const ref=db.collection('animeChessPlayers').doc(uid),snap=await ref.get();
-  if(snap.exists){profile={...profile,...snap.data()};if(profile.banned){btns.forEach(b=>b.disabled=false);return msg('Banned: '+(profile.banReason||'ask the Owner'));}
-   if(!profile.name||profile.name==='Guest')profile.name=name;}
-  else{profile.name=name;profile.role=L.normalizedName(name)==='rizz'?'owner':'player';}
-  if(L.normalizedName(name)==='rizz'){profile.name=name;profile.role='owner';profile.title='OWNER';}
+  // Auth worked. A profile-database failure must NEVER lock them out of the game.
+  let remote=null,profileError=null;
+  if(db){try{const snap=await withTimeout(db.collection('animeChessPlayers').doc(uid).get(),10000);
+    if(snap.exists)remote=snap.data();}
+   catch(e){profileError='firestore/'+String(e.code||'unavailable').replace(/^firestore\//,'');}}
+  else profileError='firestore/unavailable';
+  if(remote&&remote.banned){await auth.signOut().catch(()=>{});uid=null;msg('Banned: '+(remote.banReason||'ask the Owner'));return;}
+  const accounts=localAccounts(),pending=accounts[v.email];
+  if(pending&&pending.pendingSync&&pending.profile){
+   profile=L.mergePendingProfile(remote||freshProfile(v.username),pending.profile);
+   pending.pendingSync=false;pending.updated=Date.now();storeLocalAccounts(accounts);
+   msg('Local account synced online — progress merged, nothing lost.');}
+  else if(remote)profile={...freshProfile(v.username),...remote};
+  else if(!profile.name||profile.name==='Guest'||L.normalizedName(profile.name)!==L.normalizedName(v.username))profile=freshProfile(v.username);
+  profile.name=(remote&&remote.name)||v.username;
+  if(L.normalizedName(v.username)==='rizz'){profile.name=v.username;profile.role='owner';profile.title='OWNER';}
+  else if(profile.role==='owner'&&L.normalizedName(profile.name)!=='rizz')profile.role='player';
+  profile.nameLower=profile.name.toLowerCase();profile.accountEmail=v.email;
+  profile.localAccount=false;profile.pendingSync=!!profileError;
   L.ensureOwnerProfile(profile);
-  profile.nameLower=profile.name.toLowerCase();save();enterApp();
- }catch(e){msg(L.friendlyAuthError(e.code));}
+  if(db&&!profileError){try{await withTimeout(db.collection('animeChessPlayers').doc(uid).set({...profile,uid,updated:Date.now()},{merge:true}),10000);}
+   catch(e){profile.pendingSync=true;profileError='firestore/'+String(e.code||'unavailable').replace(/^firestore\//,'');}}
+  localStorage.setItem('animeChessSession','online');localStorage.removeItem('animeChessGuest');
+  save();enterApp();
+  if(profileError)toast(L.friendlyAuthError(profileError)+' Playing anyway — sync will retry next login.');
+ }catch(e){const info=L.authErrorInfo(e&&e.code);
+  if(info.fallback){msg(info.message+' Making a local account on this phone so you can play now...');
+   await localFallback(v,info.message,msg);}
+  else msg(info.message);}
  btns.forEach(b=>b.disabled=false);}
 $('loginBtn').onclick=()=>authFlow(false);$('createBtn').onclick=()=>authFlow(true);
-$('guestBtn').onclick=()=>{profile.name=$('username').value.trim()||'Guest';godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;stealArmed=false;if(L.normalizedName(profile.name)==='rizz'){profile.role='owner';profile.title='OWNER';}else{profile.role='player';if(profile.title==='OWNER')profile.title='New Challenger';if(profile.powers)for(const k in L.OWNER_POWERS)delete profile.powers[k];}localStorage.setItem('animeChessGuest','1');save();enterApp();};
+$('password').addEventListener('keydown',e=>{if(e.key==='Enter')authFlow(false);});
+const showPassEl=$('showPass');if(showPassEl)showPassEl.onchange=()=>{$('password').type=showPassEl.checked?'text':'password';};
 $('username').oninput=e=>{const name=e.target.value.trim();$('loginName').textContent=name||'Player';const owner=L.normalizedName(name)==='rizz';$('loginOwnerTag').classList.toggle('hidden',!owner);$('loginTitle').classList.toggle('hidden',!owner);};
 function enterApp(){L.ensureOwnerProfile(profile);$('login').classList.add('hidden');$('loading').classList.add('hidden');$('app').classList.remove('hidden');save();nav('home');drawHero();}
 // Hero + loading classic models
@@ -463,7 +511,8 @@ function drawHero(){const c=$('heroCanvas'),ctx=c.getContext('2d');ctx.clearRect
 function boot(){warmSprites();const types=['k','q','r','b','n','p'];$('loadPieces').innerHTML=types.map(t=>`<canvas width="110" height="150" data-load="${t}"></canvas>`).join('');
  document.querySelectorAll('[data-load]').forEach((c,i)=>drawPiece(c.getContext('2d'),c.dataset.load,i%2?'b':'w',55,78,120));
  let p=0;const iv=setInterval(()=>{p+=20;$('loadBar').style.width=p+'%';$('loadText').textContent=p<100?'Loading classic models and powers...':'Ready!';if(p>=100){clearInterval(iv);$('enterBtn').classList.remove('hidden');}},180);
- $('enterBtn').onclick=()=>{if(localStorage.getItem('animeChessGuest')||profile.name!=='Guest')enterApp();else{$('loading').classList.add('hidden');$('login').classList.remove('hidden');}};
- if(auth)auth.onAuthStateChanged(async u=>{if(u&&!u.isAnonymous){uid=u.uid;const snap=await db.collection('animeChessPlayers').doc(uid).get().catch(()=>null);if(snap&&snap.exists)profile={...profile,...snap.data()};L.ensureOwnerProfile(profile);if(isOwner()&&uid)save();else renderProfile();}});
+ if(profile.name&&profile.name!=='Guest')$('username').value=profile.name;
+ $('enterBtn').onclick=()=>{if(localStorage.getItem('animeChessSession')||localStorage.getItem('animeChessGuest')||(auth&&auth.currentUser&&!auth.currentUser.isAnonymous))enterApp();else{$('loading').classList.add('hidden');$('login').classList.remove('hidden');}};
+ if(auth)auth.onAuthStateChanged(async u=>{if(u&&!u.isAnonymous){uid=u.uid;localStorage.setItem('animeChessSession','online');let remote=null;if(db){const snap=await db.collection('animeChessPlayers').doc(uid).get().catch(()=>null);if(snap&&snap.exists)remote=snap.data();}if(remote)profile=profile.pendingSync?L.mergePendingProfile(remote,profile):{...profile,...remote};L.ensureOwnerProfile(profile);if(isOwner()&&uid)save();else renderProfile();}});
  renderProfile();}
 boot();
