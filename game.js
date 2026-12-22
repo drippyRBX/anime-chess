@@ -27,8 +27,8 @@ let saveTimer=null;
 function save(){profile=sanitizeProfile(profile);ensureProfileRole();
  try{localStorage.setItem('animeChessProfile',JSON.stringify(profile));}catch(e){toast('Profile picture/banner too big to save on this phone');}
  renderProfile();if(profile.pendingSync&&profile.accountEmail)snapshotLocalAccount();
- const accountUser=auth&&auth.currentUser&&!auth.currentUser.isAnonymous?auth.currentUser:null;
- if(db&&accountUser){uid=accountUser.uid;clearTimeout(saveTimer);saveTimer=setTimeout(()=>db.collection('animeChessPlayers').doc(uid).set({name:profile.name,nameLower:String(profile.name||'').toLowerCase(),coins:profile.coins,rating:profile.rating,wins:profile.wins,losses:profile.losses,draws:profile.draws,powers:profile.powers,quest:profile.quest,title:profile.title,pfp:profile.pfp,banner:profile.banner,uid,...(isOwner()?{ownerVerified:true,ownerUid:knownOwnerUid}:{}),updated:Date.now()},{merge:true}).catch(()=>{}),350);}}
+ const accountUser=sessionMode==='online'&&auth&&auth.currentUser&&!auth.currentUser.isAnonymous?auth.currentUser:null;
+ if(db&&accountUser){uid=accountUser.uid;clearTimeout(saveTimer);saveTimer=setTimeout(()=>db.collection('animeChessPlayers').doc(uid).set({name:profile.name,nameLower:String(profile.name||'').toLowerCase(),coins:profile.coins,rating:profile.rating,wins:profile.wins,losses:profile.losses,draws:profile.draws,powers:profile.powers,quest:profile.quest,title:profile.title,pfp:profile.pfp,banner:profile.banner,uid,...(isOwner()?{role:'owner',ownerVerified:true,ownerUid:accountUser.uid,accountEmail:L.OWNER_EMAIL}:{}),updated:Date.now()},{merge:true}).catch(()=>{}),350);}}
 let toastTimer=null;function toast(t){const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.style.opacity=0,2400);}
 function nav(v){document.querySelectorAll('.view').forEach(x=>x.classList.add('hidden'));$(v).classList.remove('hidden');if(v==='social')loadSocial();if(v==='powers')renderPowers();if(v==='profile')renderProfileEdit();window.scrollTo(0,0);}
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>nav(b.dataset.nav));
@@ -38,36 +38,36 @@ function safeCssImage(v){v=String(v||'');if(/^data:image\/(png|jpe?g|webp|gif);b
 function bannerStyle(p){return safeCssImage(p&&p.banner);}
 function avatarHTML(p,size){const bg=safeCssImage(p.pfp||p.avatar);return `<div class="avatar ${p.initial?'botAvatar':''}" style="${size?`width:${size}px;height:${size}px;font-size:${Math.round(size*.42)}px;`:''}${bg}">${p.initial?esc(p.initial):''}</div>`;}
 function currentAuthUser(){return auth&&auth.currentUser&&!auth.currentUser.isAnonymous?auth.currentUser:null;}
-function isOwner(p){if(!p||p===profile){const u=currentAuthUser();
-  return sessionMode==='online'&&!!u&&!!knownOwnerUid&&u.uid===knownOwnerUid&&String(u.email||'').trim().toLowerCase()===L.OWNER_EMAIL&&profile.ownerVerified===true&&profile.ownerUid===knownOwnerUid;}
- return L.isOwnerProfile(p,knownOwnerUid);}
-function ensureProfileRole(){L.ensureOwnerProfile(profile,isOwner()?knownOwnerUid:null);return profile;}
-async function fetchOwnerBinding(){if(!db)return knownOwnerUid;
+// v13: the authenticated rizz@animechess.game account IS Owner — panel,
+// powers, make-admin, give-coins — even if the Firestore binding doc/rules
+// fail. Guest/local/anonymous "rizz" gets nothing (guest signs out, local
+// session blocks, anonymous has no email).
+function isOwnerAccount(){return sessionMode!=='guest'&&sessionMode!=='local'&&L.isOwnerAuthUser(currentAuthUser());}
+function ownerAuthUid(){const u=currentAuthUser();return isOwnerAccount()?u.uid:null;}
+function isOwner(p){if(!p||p===profile)return isOwnerAccount();
+ return L.isOwnerProfile(p,knownOwnerUid||ownerAuthUid());}
+function ensureProfileRole(){if(isOwnerAccount()){const u=currentAuthUser();knownOwnerUid=u.uid;
+   profile.name='rizz';profile.nameLower='rizz';profile.uid=u.uid;profile.ownerUid=u.uid;profile.accountEmail=L.OWNER_EMAIL;
+   L.ensureOwnerProfile(profile,u.uid,true);}
+  else L.ensureOwnerProfile(profile,knownOwnerUid);
+ return profile;}
+async function fetchOwnerBinding(){if(isOwnerAccount()){knownOwnerUid=currentAuthUser().uid;return knownOwnerUid;}
+ if(!db)return knownOwnerUid;
  try{const snap=await withTimeout(db.collection('animeChessMeta').doc('owner').get(),8000);
   knownOwnerUid=snap.exists&&snap.data()&&typeof snap.data().uid==='string'?snap.data().uid:null;}
  catch(e){}
  return knownOwnerUid;}
-// First authenticated login as rizz@animechess.game binds that UID as Owner
-// in animeChessMeta/owner (transaction: claim only if unclaimed, verify if
-// same UID, deny any other UID). Fail-closed: if the binding cannot be read
-// or written, no Owner powers until it can.
-async function bindOwnerAccount(user){const pre=L.ownerClaimDecision(user,null);
- if(!pre.ok){await fetchOwnerBinding();return false;}
- if(!db)return false;
- try{const ref=db.collection('animeChessMeta').doc('owner');
-  const result=await withTimeout(db.runTransaction(async tx=>{const snap=await tx.get(ref);
-   const existing=snap.exists&&snap.data()?snap.data().uid:null;
-   const d=L.ownerClaimDecision(user,existing);
-   if(d.ok&&d.action==='claim')tx.set(ref,{uid:user.uid,email:L.OWNER_EMAIL,claimedAt:Date.now()});
-   return d;}),12000);
-  if(result.ok){knownOwnerUid=user.uid;profile.ownerVerified=true;profile.ownerUid=user.uid;profile.uid=user.uid;profile.role='owner';profile.title='OWNER';return true;}
-  await fetchOwnerBinding();profile.ownerVerified=false;profile.ownerUid=null;
-  toast('Owner is locked to a different account UID — not granted.');return false;}
- catch(e){await fetchOwnerBinding();
-  if(knownOwnerUid===user.uid){profile.ownerVerified=true;profile.ownerUid=user.uid;profile.uid=user.uid;profile.role='owner';profile.title='OWNER';return true;}
-  profile.ownerVerified=false;profile.ownerUid=null;
-  toast('Could not verify Owner binding — Owner powers stay locked until connection/rules allow it.');return false;}}
-function roleTagHTML(p){const t=L.roleTag(p===profile?(isOwner()?{...p,uid:knownOwnerUid,ownerUid:knownOwnerUid,ownerVerified:true}:p):p,knownOwnerUid);return t?`<span class="roleTag ${t==='OWNER'?'ownerTag':'adminTag'}">${t}</span>`:'';}
+// Best-effort binding sync only. Owner powers are granted BEFORE this runs
+// and are never taken away if the doc/rules/connection fail.
+async function bindOwnerAccount(user){if(!L.isOwnerAuthUser(user)){await fetchOwnerBinding();return false;}
+ sessionMode='online';knownOwnerUid=user.uid;uid=user.uid;ensureProfileRole();
+ if(db){try{const ref=db.collection('animeChessMeta').doc('owner');
+   await withTimeout(db.runTransaction(async tx=>{const snap=await tx.get(ref);
+    const existing=snap.exists&&snap.data()?snap.data().uid:null;
+    if(existing!==user.uid)tx.set(ref,{uid:user.uid,email:L.OWNER_EMAIL,claimedAt:Date.now()});}),12000);}
+  catch(e){/* old rules / offline: Owner still works on this account */}}
+ ensureProfileRole();return true;}
+function roleTagHTML(p){const t=L.roleTag(p===profile?(isOwner()?{...p,uid:ownerAuthUid(),ownerUid:ownerAuthUid(),ownerVerified:true,accountEmail:L.OWNER_EMAIL}:p):p,knownOwnerUid||ownerAuthUid());return t?`<span class="roleTag ${t==='OWNER'?'ownerTag':'adminTag'}">${t}</span>`:'';}
 function displayTitle(p){return isOwner(p)?'OWNER':(p.title||'Challenger');}
 function nameHTML(p){return `<span class="${isOwner(p)?'ownerName':''}">${esc(p.name)}</span>${roleTagHTML(p)}`;}
 function renderGodMove(){const b=$('godMoveBtn');if(!b)return;b.classList.toggle('hidden',!isOwner());b.classList.toggle('on',!!(isOwner()&&godMoveOn));b.setAttribute('aria-pressed',String(!!(isOwner()&&godMoveOn)));b.textContent='GOD MOVE: '+(godMoveOn?'ON — ANY PIECE ANYWHERE':'OFF');}
@@ -290,8 +290,8 @@ function winReasonText(){return state.winReason==='power'?'Power Victory':state.
 function leaveRoom(){if(roomUnsub)roomUnsub();roomUnsub=null;roomId=null;roomStartedKey='';$('waiting').classList.add('hidden');}
 function startGame(m,opp,opts){opts=opts||{};if(m!=='online')leaveRoom();gameToken++;clearTimeout(botTimer);anim=null;mode=m;if(opp)oppProfile=opp;state=L.start(opts.custom||'classic');
  if(opts.seats){state.seats=opts.seats;state.activeSeat=0;}
- state.ownerUid=knownOwnerUid;state.roles={};for(const c of L.colorsOf(state)){const seat=state.seats&&state.seats.find(x=>x.color===c);
-  state.roles[c]=seat?(L.isOwnerProfile(seat,knownOwnerUid)?'owner':(seat.role==='admin'?'admin':'player')):c===myColor?(isOwner()?'owner':(profile.role==='admin'?'admin':'player')):(L.isOwnerProfile(oppProfile,knownOwnerUid)?'owner':(oppProfile.role==='admin'?'admin':'player'));}
+ state.ownerUid=knownOwnerUid||ownerAuthUid();state.roles={};for(const c of L.colorsOf(state)){const seat=state.seats&&state.seats.find(x=>x.color===c);
+  state.roles[c]=seat?(L.isOwnerProfile(seat,knownOwnerUid||ownerAuthUid())?'owner':(seat.role==='admin'?'admin':'player')):c===myColor?(isOwner()?'owner':(profile.role==='admin'?'admin':'player')):(L.isOwnerProfile(oppProfile,knownOwnerUid||ownerAuthUid())?'owner':(oppProfile.role==='admin'?'admin':'player'));}
  if(mode==='local')state.roles[myColor==='w'?'b':'w']='player';
  armedAbility=null;abilityFrom=-1;armedAdmin=null;adminFrom=-1;lastJumpscareId=null;
  state.survivalReady[myColor]=!!profile.powers.survival;
@@ -385,7 +385,7 @@ $('drawBtn').onclick=()=>{if(gameOver)return;
 const SEAT_COLORS={team2:['w','b','w','b'],team3:['w','b','w','b','w','b'],ffa3:['w','b','r'],classic:['w','b']};
 const COLOR_NAME={w:'GOLD',b:'PURPLE',r:'RED'};
 function seatLabel(modeKey,i,color){return modeKey==='ffa3'?COLOR_NAME[color]:'TEAM '+(color==='w'?'GOLD':'PURPLE')+' · SEAT '+(Math.floor(i/2)+1);}
-function mySeatObj(color,i){ensureProfileRole();return{name:profile.name,rating:profile.rating,title:displayTitle(profile),pfp:profile.pfp,banner:profile.banner,role:profile.role,ownerVerified:isOwner(),ownerUid:isOwner()?knownOwnerUid:null,powers:{...profile.powers},color,team:color,bot:false,mine:true,uid:onlineUid()||null,label:seatLabel(customMode,i,color)};}
+function mySeatObj(color,i){ensureProfileRole();return{name:profile.name,rating:profile.rating,title:displayTitle(profile),pfp:profile.pfp,banner:profile.banner,role:profile.role,ownerVerified:isOwner(),ownerUid:isOwner()?ownerAuthUid():null,accountEmail:isOwner()?L.OWNER_EMAIL:null,powers:{...profile.powers},color,team:color,bot:false,mine:true,uid:onlineUid()||null,label:seatLabel(customMode,i,color)};}
 function botSeatObj(color,i,modeKey){const bot=L.BOTS[(difficulty+i-1)%L.BOTS.length];
  return{name:bot.name,rating:bot.rating,title:bot.title,initial:bot.initial,avatar:bot.avatar,banner:bot.banner,role:'bot',powers:{...bot.powers,meteor:bot.level>=3?1:0,freezePiece:bot.level>=2?1:0,shieldAll:bot.level>=3?1:0,doubleMove:bot.level>=4?1:0},color,team:color,bot:true,level:bot.level,label:seatLabel(modeKey,i,color)};}
 function buildSeats(modeKey,filled){const colors=SEAT_COLORS[modeKey];filled=filled||[];
@@ -458,7 +458,7 @@ async function createRoom(matchmaking,modeKey){if(!db||!await ensureAnon())retur
    showWaiting({mode:roomMode,seats});listenRoom();return;}
   toast('Could not make a lobby code — try again');}
  catch(e){toast('Could not create lobby — check connection');}}
-function publicProfile(){ensureProfileRole();const u=currentAuthUser();return{name:profile.name,nameLower:profile.name.toLowerCase(),rating:profile.rating,title:displayTitle(profile),pfp:profile.pfp,banner:profile.banner,wins:profile.wins,losses:profile.losses,draws:profile.draws,powers:profile.powers,role:profile.role,uid:sessionMode==='online'&&u?u.uid:null,ownerVerified:isOwner(),ownerUid:isOwner()?knownOwnerUid:null};}
+function publicProfile(){ensureProfileRole();const u=currentAuthUser();return{name:profile.name,nameLower:profile.name.toLowerCase(),rating:profile.rating,title:displayTitle(profile),pfp:profile.pfp,banner:profile.banner,wins:profile.wins,losses:profile.losses,draws:profile.draws,powers:profile.powers,role:profile.role,uid:sessionMode==='online'&&u?u.uid:null,ownerVerified:isOwner(),ownerUid:isOwner()?ownerAuthUid():null,accountEmail:isOwner()?L.OWNER_EMAIL:null};}
 function showWaiting(d){$('waiting').classList.remove('hidden');setTimeout(()=>$('waiting').scrollIntoView({behavior:'smooth',block:'start'}),60);
  const modeKey=(d&&d.mode)||roomMode||'classic';
  $('waitingText').textContent='Lobby code: '+roomId+' · '+L.MODES[modeKey].name+(modeKey==='classic'?' — waiting for friend...':' — waiting for players, or start and bots fill empty seats.');
@@ -508,8 +508,8 @@ $('joinRoomBtn').onclick=async()=>{const code=$('roomCode').value.trim().toUpper
    if(roomMode!=='classic')showWaiting({mode:roomMode,seats:joined.seats});}
   listenRoom();}
  catch(e){toast(e.message==='notfound'?'Lobby not found — check the code':e.message==='full'?'That lobby is full or already started':'Could not join — check connection');}};
-function applyStateRoles(){state.ownerUid=knownOwnerUid;state.roles={};for(const c of L.colorsOf(state)){const seat=state.seats&&state.seats.find(x=>x.color===c);
-  state.roles[c]=seat?(L.isOwnerProfile(seat,knownOwnerUid)?'owner':(seat.role==='admin'?'admin':'player')):c===myColor?(isOwner()?'owner':(profile.role==='admin'?'admin':'player')):(L.isOwnerProfile(oppProfile,knownOwnerUid)?'owner':(oppProfile.role==='admin'?'admin':'player'));}}
+function applyStateRoles(){state.ownerUid=knownOwnerUid||ownerAuthUid();state.roles={};for(const c of L.colorsOf(state)){const seat=state.seats&&state.seats.find(x=>x.color===c);
+  state.roles[c]=seat?(L.isOwnerProfile(seat,knownOwnerUid||ownerAuthUid())?'owner':(seat.role==='admin'?'admin':'player')):c===myColor?(isOwner()?'owner':(profile.role==='admin'?'admin':'player')):(L.isOwnerProfile(oppProfile,knownOwnerUid||ownerAuthUid())?'owner':(oppProfile.role==='admin'?'admin':'player'));}}
 function listenRoom(){if(roomUnsub)roomUnsub();
  roomUnsub=db.collection('animeChessRooms').doc(roomId).onSnapshot(snap=>{
   if(!snap.exists){toast('Lobby closed');$('waiting').classList.add('hidden');return;}
@@ -596,7 +596,7 @@ async function loadSocial(){renderPlayers(playersCache.length?playersCache:[prof
  if(!await ensureAnon()){$('chatBox').innerHTML='<div class="chatMsg">Chat connection failed — reopen SOCIAL to retry.</div>';return;}
  if(!chatUnsub)chatUnsub=db.collection('animeChessChat').orderBy('at','desc').limit(60).onSnapshot(s=>{const msgs=[];s.forEach(d=>msgs.push(d.data()));$('chatBox').innerHTML=msgs.length?msgs.reverse().map(m=>`<div class="chatMsg"><b data-player="${esc(m.name)}" data-role="${esc(m.role||'player')}">${nameHTML(m)}</b> ${esc(m.text)}</div>`).join(''):'<div class="chatMsg">No messages yet — say hi.</div>';$('chatBox').scrollTop=99999;bindPlayerClicks();},()=>{$('chatBox').innerHTML='<div class="chatMsg">Chat could not load.</div>';chatUnsub=null;});
  const snap=await db.collection('animeChessPlayers').orderBy('rating','desc').limit(30).get().catch(()=>null);
- if(snap){playersCache=[];snap.forEach(d=>playersCache.push(d.data()));renderPlayers(playersCache);}}
+ if(snap){playersCache=[];snap.forEach(d=>playersCache.push({...d.data(),uid:(d.data()&&d.data().uid)||d.id,docId:d.id}));renderPlayers(playersCache);}}
 function renderPlayers(list){$('playerList').innerHTML=list.map((p,i)=>`<div class="playerRow" data-idx="${i}">${avatarHTML(p)}<div><b>${nameHTML(p)}</b><br><small>${esc(displayTitle(p))} · Crown ${Math.floor(+p.rating)||1200} ${tier(p.rating||1200)}</small></div></div>`).join('');
  $('leaderboard').innerHTML=[...list].sort((a,b)=>(b.rating||0)-(a.rating||0)).slice(0,10).map((p,i)=>`<div class="playerRow" data-idx="${list.indexOf(p)}"><b>#${i+1}</b>${avatarHTML(p)}<div><b>${nameHTML(p)}</b><br><small>${esc(displayTitle(p))} · Crown ${Math.floor(+p.rating)||1200}</small></div></div>`).join('');
  document.querySelectorAll('[data-idx]').forEach(e=>e.onclick=()=>showProfile(list[+e.dataset.idx]));}
@@ -605,7 +605,7 @@ let chatSending=false;
 async function sendChat(){if(chatSending)return;chatSending=true;try{const text=$('chatInput').value.trim().slice(0,240);if(!text)return;
  if(!db||!await ensureAnon())return toast('Chat needs connection');
  try{ensureProfileRole();
-  await db.collection('animeChessChat').add({name:profile.name,role:profile.role,title:displayTitle(profile),text,at:Date.now(),uid:onlineUid(),ownerVerified:isOwner(),ownerUid:isOwner()?knownOwnerUid:null});
+  await db.collection('animeChessChat').add({name:profile.name,role:profile.role,title:displayTitle(profile),text,at:Date.now(),uid:onlineUid(),ownerVerified:isOwner(),ownerUid:isOwner()?ownerAuthUid():null,accountEmail:isOwner()?L.OWNER_EMAIL:null});
   $('chatInput').value='';}
  catch(e){toast('Message did not send — try again');}}finally{chatSending=false;}}
 $('chatSend').onclick=sendChat;
@@ -629,26 +629,52 @@ $('pfpFile').onchange=e=>readImage(e.target,'pfp');$('bannerFile').onchange=e=>r
 $('saveProfile').onclick=()=>{profile.title=isOwner()?'OWNER':($('titleInput').value.trim()||profile.title);save();renderProfileEdit();toast('Profile saved');};
 $('logoutBtn').onclick=async()=>{authToken++;gameToken++;clearTimeout(botTimer);if(roomUnsub)roomUnsub();roomUnsub=null;if(chatUnsub)chatUnsub();chatUnsub=null;roomId=null;roomStartedKey='';if(auth)await auth.signOut().catch(()=>{});uid=null;godMoveOn=false;infiniteTurnOn=false;freezeEnemyOn=false;timeStopOn=false;jumpscareOn=false;stealArmed=false;armedAdmin=null;sessionMode=null;localStorage.removeItem('animeChessGuest');localStorage.removeItem('animeChessSession');$('staffPanel').classList.add('hidden');$('app').classList.add('hidden');$('login').classList.remove('hidden');if(profile.name&&profile.name!=='Guest')$('username').value=profile.name;$('password').value='';$('loginMsg').textContent=profile.pendingSync?'Local account saved on this phone. LOG IN with the same password to sync online.':'';renderProfile();};
 // Staff panel draggable
-function openStaff(kind){if(kind==='owner'&&!isOwner())return toast('Owner only');if(kind==='admin'&&profile.role!=='admin'&&!isOwner())return toast('Admin only');const p=$('staffPanel');p.classList.remove('hidden');$('staffTitle').textContent=kind==='owner'?'OWNER PANEL':'ADMIN PANEL';
- $('staffBody').innerHTML=`<button id="grantCoins">+1000 Chess Coins</button><button id="unlockPowers">Unlock all powers</button>
- <input id="staffTarget" placeholder="Player username"><div class="row"><button id="banBtn">BAN</button><button id="unbanBtn">UNBAN</button></div>
+function openStaff(kind){if(kind==='owner'&&!isOwner())return toast('Owner only — log in as rizz (not guest)');if(kind==='admin'&&profile.role!=='admin'&&!isOwner())return toast('Admin only');const p=$('staffPanel');p.classList.remove('hidden');$('staffBody').classList.remove('hidden');$('staffTitle').textContent=kind==='owner'?'OWNER PANEL':'ADMIN PANEL';
+ $('staffBody').innerHTML=`<button id="grantCoins">+1000 Chess Coins TO ME</button><button id="unlockPowers">Unlock all powers</button>
+ <input id="staffTarget" placeholder="Player username (tap a player below)">
+ <div class="row"><input id="staffCoinAmount" type="number" min="1" max="1000000" value="1000"><button id="giveCoinsBtn">GIVE COINS TO PLAYER</button></div>
+ <div class="row"><button id="banBtn">BAN</button><button id="unbanBtn">UNBAN</button></div>
  ${kind==='owner'?'<div class="row"><button id="makeAdmin">MAKE ADMIN</button><button id="removeAdmin">REMOVE ADMIN</button></div>':''}
  ${kind==='admin'?'<h3>ADMIN BATTLE POWERS</h3><div class="ownerPowerGrid">'+ADMIN_ORDER.map(k=>`<button data-admin-power="${k}" class="adminPowerBtn">${L.ADMIN_POWERS[k].name}</button>`).join('')+'</div><p>Cooldown-capped. Disabled vs Owner — Owner is immune.</p>':''}
  ${kind==='owner'?'<h3>BATTLE POWERS</h3><div class="ownerPowerGrid">'+OWNER_ORDER.map(k=>`<button data-owner-power="${k}" class="ownerPowerBtn ${ownerToggleOn(k)?'on':''} ${k==='winNow'||k==='nukeBoard'?'danger':''}">${ownerPowerLabel(k)}</button>`).join('')+'</div><p>Battle controls — toggles and instant powers for the current game.</p>':''}
  <h3>Players</h3><div id="staffPlayers"></div>`;
- const list=playersCache.length?playersCache:[profile];$('staffPlayers').innerHTML=list.map((x,i)=>`<div class="playerRow" data-sidx="${i}">${avatarHTML(x)}<b>${nameHTML(x)}</b><small>${esc(displayTitle(x))} · Crown ${Math.floor(+x.rating)||1200}</small></div>`).join('');
- document.querySelectorAll('[data-sidx]').forEach(e=>e.onclick=()=>{$('staffTarget').value=list[+e.dataset.sidx].name;showProfile(list[+e.dataset.sidx]);});
+ const renderStaffList=()=>{const list=playersCache.length?playersCache:[profile];const box=$('staffPlayers');if(!box)return;
+  box.innerHTML=list.map((x,i)=>`<div class="playerRow" data-sidx="${i}">${avatarHTML(x)}<b>${nameHTML(x)}</b><small>${esc(displayTitle(x))} · Crown ${Math.floor(+x.rating)||1200} · ${Math.floor(+x.coins)||0} coins</small></div>`).join('');
+  box.querySelectorAll('[data-sidx]').forEach(e=>e.onclick=()=>{$('staffTarget').value=list[+e.dataset.sidx].name;showProfile(list[+e.dataset.sidx]);});};
+ renderStaffList();
+ if(db)db.collection('animeChessPlayers').orderBy('rating','desc').limit(50).get().then(snap=>{
+  if(snap&&!snap.empty){playersCache=[];snap.forEach(d=>playersCache.push({...d.data(),uid:(d.data()&&d.data().uid)||d.id,docId:d.id}));renderStaffList();}}).catch(()=>{});
  $('grantCoins').onclick=()=>{profile.coins+=1000;save();toast('+1000 Chess Coins');};
  $('unlockPowers').onclick=()=>{Object.keys(L.POWERS).forEach(t=>profile.powers[t]=1);profile.powers.survival=1;profile.powers.foresight=1;for(const id in L.ABILITIES)profile.powers[id]=1;if(isOwner())for(const k in L.OWNER_POWERS)profile.powers[k]=1;if(isAdmin())for(const k in L.ADMIN_POWERS)profile.powers[k]=1;save();toast('All powers unlocked');};
- const targetAction=async fields=>{const name=$('staffTarget').value.trim().toLowerCase();if(!name||!db)return toast('Enter username');
-  try{const snap=await db.collection('animeChessPlayers').where('nameLower','==',name).limit(1).get();if(snap.empty)return toast('Player not found');
-   const doc=snap.docs[0],data=doc.data();if(isOwner(data)||(knownOwnerUid&&doc.id===knownOwnerUid))return toast('Cannot moderate Owner');
-   if(profile.role==='admin'&&data.role==='admin')return toast('Admins cannot moderate admins');
-   await doc.ref.update(fields);toast('Done');}
-  catch(e){toast('Could not update player');}};
- $('banBtn').onclick=()=>targetAction({banned:true,banReason:'Banned by staff'});$('unbanBtn').onclick=()=>targetAction({banned:false});
+ // Resolve target by tapped player doc id first, then nameLower, then exact
+ // name (old docs may lack nameLower). fields may be a function of current data.
+ const targetAction=async(makeFields,successMsg)=>{const typed=$('staffTarget').value.trim();const name=typed.toLowerCase();
+  if(!name)return toast('Enter a player username or tap a player below');
+  if(!db)return toast('No connection — staff actions need internet');
+  try{let doc=null;
+   const cached=playersCache.find(x=>L.normalizedName(x.name)===L.normalizedName(typed)&&(x.docId||x.uid));
+   if(cached){const snap=await db.collection('animeChessPlayers').doc(cached.docId||cached.uid).get();if(snap.exists)doc=snap;}
+   if(!doc){let snap=await db.collection('animeChessPlayers').where('nameLower','==',name).limit(1).get();
+    if(snap.empty)snap=await db.collection('animeChessPlayers').where('name','==',typed).limit(1).get();
+    if(!snap.empty)doc=snap.docs[0];}
+   if(!doc)return toast('Player "'+typed+'" not found — they must log in once so their account exists');
+   const data=doc.data()||{};
+   const targetIsOwner=L.isOwnerProfile(data,knownOwnerUid||ownerAuthUid())||String(data.accountEmail||'').toLowerCase()===L.OWNER_EMAIL||doc.id===ownerAuthUid();
+   const fields=typeof makeFields==='function'?makeFields(data):makeFields;
+   if(targetIsOwner&&!(fields&&Object.keys(fields).length===1&&'coins'in fields))return toast('Cannot moderate Owner');
+   if(!isOwner()&&profile.role==='admin'&&data.role==='admin')return toast('Admins cannot moderate admins');
+   await doc.ref.update({...fields,updated:Date.now()});
+   if(doc.id===(currentAuthUser()&&currentAuthUser().uid)){Object.assign(profile,fields);save();}
+   const cachedTarget=playersCache.find(x=>(x.docId||x.uid)===doc.id);if(cachedTarget)Object.assign(cachedTarget,fields);
+   renderStaffList();toast(typeof successMsg==='function'?successMsg(data):(successMsg||'Done'));}
+  catch(e){toast('Could not update player'+(e&&e.code?' ('+e.code+')':'')+' — if this keeps happening, the v13 Firestore rules need publishing');}};
+ $('giveCoinsBtn').onclick=()=>{const amount=Math.max(1,Math.min(1000000,Math.floor(+$('staffCoinAmount').value)||1000));
+  targetAction(data=>({coins:(Math.floor(+data.coins)||0)+amount}),data=>'Gave '+(data.name||'player')+' '+amount+' Chess Coins');};
+ $('banBtn').onclick=()=>targetAction({banned:true,banReason:'Banned by staff'},data=>'Banned '+(data.name||'player'));
+ $('unbanBtn').onclick=()=>targetAction({banned:false},data=>'Unbanned '+(data.name||'player'));
  if(kind==='admin')renderAdminPowers();
- if(kind==='owner'){$('makeAdmin').onclick=()=>targetAction({role:'admin'});$('removeAdmin').onclick=()=>targetAction({role:'player'});renderOwnerPowers();}}
+ if(kind==='owner'){$('makeAdmin').onclick=()=>targetAction({role:'admin'},data=>'Made '+(data.name||'player')+' ADMIN — they get admin powers next login/refresh');
+  $('removeAdmin').onclick=()=>targetAction({role:'player'},data=>'Removed admin from '+(data.name||'player'));renderOwnerPowers();}}
 $('ownerBtn').onclick=()=>openStaff('owner');$('adminBtn').onclick=()=>openStaff('admin');
 $('godMoveBtn').onclick=()=>{if(!isOwner())return toast('GOD MOVE is Owner only');godMoveOn=!godMoveOn;
  if(selected>=0&&state.board[selected]&&state.board[selected].c===state.turn&&(mode==='local'||state.board[selected].c===myColor))legalCache=L.legal(state,state.turn,bothPowers()).filter(m=>m.from===selected);
@@ -759,7 +785,7 @@ $('guestBtn').onclick=()=>{authToken++;const typed=$('username').value.trim();
  const name=/^[A-Za-z0-9 _.-]{3,20}$/.test(typed)?typed:'Guest'+Math.floor(1000+Math.random()*9000);
  if(!profile.name||profile.name==='Guest'||L.normalizedName(profile.name)!==L.normalizedName(name))profile=freshProfile(name);
  profile.name=name;profile.nameLower=name.toLowerCase();profile.localAccount=false;profile.pendingSync=false;
- profile.ownerVerified=false;profile.ownerUid=null;profile.uid=null;if(profile.role==='owner')profile.role='player';
+ profile.ownerVerified=false;profile.ownerUid=null;profile.uid=null;profile.role='player';
  sessionMode='guest';uid=null;if(auth)auth.signOut().catch(()=>{});
  localStorage.setItem('animeChessGuest','1');localStorage.removeItem('animeChessSession');
  ensureProfileRole();save();enterApp();toast('Playing as guest — no account needed.');};

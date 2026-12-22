@@ -389,27 +389,31 @@ function mergePendingProfile(online,local){if(!local)return online;const out={..
  if(!out.banner&&local.banner)out.banner=local.banner;
  if((!out.title||out.title==='New Challenger')&&local.title)out.title=local.title;
  return out;}
-// Owner identity (v12): ONLY the authenticated rizz@animechess.game account,
-// bound to one Firebase UID on first claim (animeChessMeta/owner). A guest,
-// local account, or profile merely NAMED rizz — or claiming role:'owner' —
-// is never Owner. ownerVerified/ownerUid on a profile are claims that only
-// count when they match the bound UID fetched from Firestore.
+// Owner identity (v13): the authenticated rizz@animechess.game account IS
+// the Owner — immediately, on its own client, even if the Firestore binding
+// doc (animeChessMeta/owner) is missing, stale, or blocked by rules. The
+// binding doc is only a best-effort sync hint so other clients recognize the
+// Owner; it can never demote the real account to admin/player. A guest,
+// local account, anonymous user, or profile merely NAMED rizz — or claiming
+// role:'owner' — is never Owner.
 const OWNER_EMAIL='rizz@animechess.game';
 function normalizedName(name){return String(name||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');}
+function isOwnerAuthUser(authUser){return !!authUser&&!authUser.isAnonymous&&!!authUser.uid&&String(authUser.email||'').trim().toLowerCase()===OWNER_EMAIL;}
 function ownerClaimDecision(authUser,existingOwnerUid){
  if(!authUser||authUser.isAnonymous||!authUser.uid)return{ok:false,action:'deny',reason:'guest'};
- if(String(authUser.email||'').trim().toLowerCase()!==OWNER_EMAIL)return{ok:false,action:'deny',reason:'not-owner-account'};
- if(existingOwnerUid&&existingOwnerUid!==authUser.uid)return{ok:false,action:'deny',reason:'uid-mismatch'};
- return{ok:true,action:existingOwnerUid?'verified':'claim',ownerUid:authUser.uid};}
-function isOwnerProfile(p,ownerUid){return !!p&&!!ownerUid&&p.ownerVerified===true&&(p.uid===ownerUid||p.ownerUid===ownerUid)&&normalizedName(p.name||p.nameLower)==='rizz';}
+ if(!isOwnerAuthUser(authUser))return{ok:false,action:'deny',reason:'not-owner-account'};
+ // Authenticated rizz always wins. A stale/mismatched binding is re-bound
+ // best-effort; it never denies Owner to the real account.
+ return{ok:true,action:!existingOwnerUid?'claim':existingOwnerUid===authUser.uid?'verified':'rebind',ownerUid:authUser.uid};}
+function isOwnerProfile(p,ownerUid){return !!p&&p.ownerVerified===true&&normalizedName(p.name||p.nameLower)==='rizz'&&((!!ownerUid&&(p.uid===ownerUid||p.ownerUid===ownerUid))||String(p.accountEmail||p.email||'').trim().toLowerCase()===OWNER_EMAIL);}
 function roleTag(p,ownerUid){return isOwnerProfile(p,ownerUid)?'OWNER':p&&p.role==='admin'?'ADMIN':'';}
-function ensureOwnerProfile(p,ownerUid){if(!p)return p;p.powers=p.powers||{};
- if(isOwnerProfile(p,ownerUid)){p.role='owner';p.title='OWNER';for(const k in OWNER_POWERS)p.powers[k]=1;for(const k in ADMIN_POWERS)delete p.powers[k];}
+function ensureOwnerProfile(p,ownerUid,authedOwner){if(!p)return p;p.powers=p.powers||{};
+ if(authedOwner===true||isOwnerProfile(p,ownerUid)){p.role='owner';p.title='OWNER';p.ownerVerified=true;if(ownerUid)p.ownerUid=ownerUid;for(const k in OWNER_POWERS)p.powers[k]=1;for(const k in ADMIN_POWERS)delete p.powers[k];}
  else{if(p.role==='owner')p.role='player';if(p.title==='OWNER')p.title='Challenger';
   for(const k in OWNER_POWERS)delete p.powers[k];
   if(p.role==='admin'){for(const k in ADMIN_POWERS)p.powers[k]=1;}
   else for(const k in ADMIN_POWERS)delete p.powers[k];}
  return p;}
 function isAdminProfile(p,ownerUid){return !!p&&!isOwnerProfile(p,ownerUid)&&p.role==='admin';}
-const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,ADMIN_POWERS,adminPower,adminBlockReason,colorRole,isOwnerColor,isAdminColor,ownerOpponent,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizeState,suggestUsername,usernameTakenMessage,normalizedName,OWNER_EMAIL,ownerClaimDecision,isOwnerProfile,isAdminProfile,roleTag,ensureOwnerProfile,xy,idx};
+const api={VAL,BOTS,POWERS,OWNER_POWERS,ownerPower,ADMIN_POWERS,adminPower,adminBlockReason,colorRole,isOwnerColor,isAdminColor,ownerOpponent,MODES,ABILITIES,ability,questMet,colorsOf,aliveColors,nextColor,evaluateFor,POWER_GOAL,POWER_POINTS,start,clone,legal,pseudo,apply,status,winnerOf,inCheck,attacked,botMove,evaluate,ratingChange,authEmail,validateCredentials,authErrorInfo,friendlyAuthError,mergePendingProfile,normalizeState,suggestUsername,usernameTakenMessage,normalizedName,OWNER_EMAIL,isOwnerAuthUser,ownerClaimDecision,isOwnerProfile,isAdminProfile,roleTag,ensureOwnerProfile,xy,idx};
 if(typeof module!=='undefined')module.exports=api;root.ChessLogic=api;})(typeof window!=='undefined'?window:globalThis);
